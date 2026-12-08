@@ -1124,7 +1124,7 @@ def admin_orders():
 def admin_mark_paid(order_id):
     require_admin()
     method = request.form.get("method", "upi")
-    if method not in ("upi", "bank", "cash", "stripe", "paypal"):
+    if method not in ("upi", "bank", "stripe", "paypal"):
         method = "upi"
     ref = (request.form.get("ref") or "").strip()[:255] or None
     changed = order_service.mark_paid(order_id, method, ref)

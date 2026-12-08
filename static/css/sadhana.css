@@ -484,3 +484,9 @@ table.table{width:100%;border-collapse:collapse;font-size:.92rem}
   .reveal,.fade-up,.words .w,.chip.pop{opacity:1!important;transform:none!important;filter:none!important}
   .steps-line i{transform:none!important}
 }
+
+/* ---------- Logo ---------- */
+.brand-logo{height:64px;width:auto;display:block}
+.brand-footer{display:block;width:fit-content;background:#FBF8F1;border-radius:16px;padding:10px 16px}
+.brand-footer .brand-logo{height:104px}
+@media (max-width:420px){.brand-logo{height:54px}}

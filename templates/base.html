@@ -10,7 +10,8 @@
 <link rel="preload" href="{{ url_for('static', filename='vendor/fonts/inter-latin-wght-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons.min.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/sadhana.css') }}">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%238A4B08'/%3E%3Cpath d='M16 7l7 4v10l-7 4-7-4V11z' fill='none' stroke='%23F5C451' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="{{ url_for('static', filename='images/favicon.png') }}">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='images/apple-touch-icon.png') }}">
 {% block head %}{% endblock %}
 </head>
 <body>
@@ -20,7 +21,7 @@
 <header class="site-header">
   <div class="container">
     <nav class="nav" aria-label="Main">
-      <a class="brand" href="{{ url_for('home') }}"><span class="brand-mark"><i class="bi bi-hexagon" aria-hidden="true"></i></span>{{ store_name }}</a>
+      <a class="brand" href="{{ url_for('home') }}" aria-label="{{ store_name }}, home"><img class="brand-logo" src="{{ url_for('static', filename='images/logo.png') }}" alt="{{ store_name }}"></a>
       <div class="nav-links">
         <a href="{{ url_for('products_page') }}" {% if request.endpoint in ('products_page','product_detail') %}aria-current="page"{% endif %}>Shop</a>
         <a href="{{ url_for('about') }}" {% if request.endpoint == 'about' %}aria-current="page"{% endif %}>Our story</a>
@@ -66,7 +67,7 @@
   <div class="container">
     <div class="footer-grid">
       <div>
-        <a class="brand" href="{{ url_for('home') }}"><span class="brand-mark"><i class="bi bi-hexagon" aria-hidden="true"></i></span>{{ store_name }}</a>
+        <a class="brand brand-footer" href="{{ url_for('home') }}" aria-label="{{ store_name }}, home"><img class="brand-logo" src="{{ url_for('static', filename='images/logo.png') }}" alt="{{ store_name }}"></a>
         <p class="small" style="max-width:320px">Raw wild and hill honey from the Malnad forests of Karnataka. Order on the website, get updates on WhatsApp.</p>
       </div>
       <div><h4>Shop</h4>

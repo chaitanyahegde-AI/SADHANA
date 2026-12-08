@@ -56,6 +56,8 @@ You need **Python 3.11+** (tick "Add python.exe to PATH" when installing) and **
 
 `TEST_SADHANA.bat` re-runs the tests any time. Mac/Linux: `./start.sh`.
 
+**Going live (WhatsApp, UPI, card/PayPal, hosting): follow `docs/GO_LIVE.md` step by step.** There is no cash on delivery: customers pay online before you ship.
+
 Until you fill in `.env`, WhatsApp runs in **test mode** (messages are printed in the window, not sent).
 To go live, open `.env` in Notepad, fill these lines, then run `START_SADHANA.bat` again:
 
