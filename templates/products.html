@@ -1,7 +1,11 @@
 {% extends "base.html" %}
 {% block title %}{% if q %}"{{ q }}" | {% endif %}Shop | {{ store_name }}{% endblock %}
-{% macro page_url(n) -%}{{ url_for('products_page', page=n, **base_args) }}{%- endmacro %}
+{% macro page_url(n) -%}{{ url_for('products_page', page=n, view='grid', **base_args) }}{%- endmacro %}
+{% block scripts %}{% if view == 'book' %}<script src="{{ url_for('static', filename='js/book.js') }}" defer></script>{% endif %}{% endblock %}
 {% block content %}
+{% if view == 'book' %}
+{% include "_book.html" %}
+{% else %}
 <div class="container page-head">
   <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('home') }}">Home</a><span aria-hidden="true">/</span><span>Shop</span></nav>
   <h1 style="font-size:clamp(1.8rem,3vw,2.6rem)">{% if q %}Results for "{{ q }}"{% else %}All products{% endif %}</h1>
@@ -12,7 +16,7 @@
   <form class="card filters" id="filters" action="{{ url_for('products_page') }}" aria-label="Filters">
     <div class="drawer-head"><b style="color:var(--ink)">Filters</b><button type="button" class="icon-btn" data-close="filters" aria-label="Close filters"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
     {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
-    <input type="hidden" name="sort" value="{{ sort }}">
+    <input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="view" value="grid">
     <h3>Category</h3>
     {% for c in categories %}
     <label class="check"><input type="checkbox" name="category" value="{{ c.slug }}" {% if c.slug in selected %}checked{% endif %}>{{ c.name }}<span class="cnt">{{ c.product_count }}</span></label>
@@ -31,7 +35,7 @@
     <h3>Availability</h3>
     <label class="check"><input type="checkbox" name="stock" value="1" {% if in_stock %}checked{% endif %}>In stock only</label>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:20px">
-      <a class="btn btn-ghost" href="{{ url_for('products_page') }}">Clear</a>
+      <a class="btn btn-ghost" href="{{ url_for('products_page', view='grid') }}">Clear</a>
       <button class="btn btn-primary" type="submit">Apply</button>
     </div>
   </form>
@@ -40,11 +44,12 @@
     <div class="toolbar">
       <button class="btn btn-outline filters-toggle" type="button" data-toggle="filters" aria-controls="filters" aria-expanded="false"><i class="bi bi-sliders" aria-hidden="true"></i>Filters</button>
       <div class="view-toggle" role="group" aria-label="View">
+        <a href="{{ url_for('products_page', **base_args) }}"><i class="bi bi-book" aria-hidden="true"></i>Book</a>
         <span class="on" aria-current="true"><i class="bi bi-grid" aria-hidden="true"></i>Grid</span>
-        <a href="{{ url_for('spin_page', category=selected) }}"><i class="bi bi-box" aria-hidden="true"></i>3D spin</a>
       </div>
       <form class="sort" action="{{ url_for('products_page') }}">
         {% for k, vals in base_args.items() if k != 'sort' %}{% for v in vals %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{% endfor %}
+        <input type="hidden" name="view" value="grid">
         <label class="small muted" for="sort">Sort by</label>
         <select class="select input-sm" id="sort" name="sort" onchange="this.form.submit()" style="width:auto">
           {% for key, (label, _) in sorts.items() %}<option value="{{ key }}" {% if key == sort %}selected{% endif %}>{{ label }}</option>{% endfor %}
@@ -79,4 +84,5 @@
     {% endif %}
   </div>
 </div>
+{% endif %}
 {% endblock %}

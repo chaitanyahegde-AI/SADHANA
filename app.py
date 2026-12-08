@@ -132,6 +132,16 @@ def wishlist_ids():
     return g.wishlist_ids
 
 
+@app.url_defaults
+def static_version(endpoint, values):
+    """Add ?v=<file time> to CSS/JS links so browsers load the new file after an update, not an old copy."""
+    if endpoint == "static" and "filename" in values and "v" not in values:
+        try:
+            values["v"] = int(os.stat(os.path.join(app.static_folder, values["filename"])).st_mtime)
+        except OSError:
+            pass
+
+
 @app.context_processor
 def inject_globals():
     return {
@@ -217,7 +227,6 @@ def home():
         featured=catalog.featured(8),
         testimonials=catalog.testimonials(6),
         stats=stats,
-        spin=spin_items(catalog.list_products(in_stock=True, per_page=8)["items"]),
     )
 
 
@@ -230,12 +239,16 @@ def products_page():
     min_rating = _int(request.args.get("rating"))
     in_stock = request.args.get("stock") == "1"
     sort = request.args.get("sort") if request.args.get("sort") in catalog.SORTS else "featured"
+    view = "grid" if request.args.get("view") == "grid" else "book"
+    # Book: every matching product, one page each. Grid: normal pages of 9.
     result = catalog.list_products(q, cats, min_price, max_price, min_rating, in_stock, sort,
-                                   _int(request.args.get("page"), 1))
+                                   1 if view == "book" else _int(request.args.get("page"), 1),
+                                   per_page=200 if view == "book" else catalog.PER_PAGE)
     args = request.args.to_dict(flat=False)
     args.pop("page", None)
+    args.pop("view", None)
     return render_template(
-        "products.html", result=result, products=result["items"], categories=catalog.categories(),
+        "products.html", view=view, result=result, products=result["items"], categories=catalog.categories(),
         q=q, selected=cats, min_price=min_price, max_price=max_price, min_rating=min_rating,
         in_stock=in_stock, sort=sort, sorts=catalog.SORTS, base_args=args,
         active_filters=bool(q or cats or min_price or max_price or min_rating or in_stock),
@@ -247,42 +260,13 @@ def product_detail(slug):
     product = catalog.get_product(slug)
     if not product or not product.get("is_active", 1):
         abort(404)
-    return render_template("product.html", product=product, similar=catalog.similar(product),
-                           spin_item=spin_items([product])[0])
-
-
-def spin_items(products):
-    """Products as JSON for the 3D bottle; images only if the files exist."""
-    items = []
-    for p in products:
-        d = catalog.spin_data(p)
-        # Files dropped into static/images/labels/<slug>.jpg|png and static/images/cutouts/<slug>.png
-        # are picked up automatically; the database columns win if they are set.
-        by_name = lambda folder, exts: next((u for u in (image_url(f"{folder}/{p['slug']}.{e}") for e in exts) if u), None)  # noqa: E731
-        d["label"] = image_url(p.get("label_image")) or by_name("labels", ("png", "jpg", "webp"))
-        d["cutout"] = (image_url(p.get("cutout_image")) or by_name("cutouts", ("png", "webp"))
-                       or image_url(p.get("image")))
-        # Real-photo 360: static/images/spin/<slug>/01.png, 02.png, ... (photos taken all the way round).
-        fdir = os.path.join(HERE, "static", "images", "spin", p["slug"])
-        d["frames"] = ([f"/static/images/spin/{p['slug']}/{n}" for n in sorted(os.listdir(fdir))
-                        if n.lower().endswith((".png", ".webp", ".jpg"))] if os.path.isdir(fdir) else [])
-        d["price"] = inr_filter(p["price"])
-        d["mrp"] = inr_filter(p["mrp"]) if p.get("mrp") else None
-        d["url"] = url_for("product_detail", slug=p["slug"])
-        items.append(d)
-    return items
+    return render_template("product.html", product=product, similar=catalog.similar(product))
 
 
 @app.route("/spin")
 def spin_page():
-    """Full-screen 3D flavour spin: swipe or scroll left/right through the bottles."""
-    cats = [c for c in request.args.getlist("category") if c]
-    products = catalog.list_products(cats=cats, per_page=60)["items"]
-    if not products:
-        products = catalog.list_products(per_page=60)["items"]
-    items = spin_items(products)
-    start = next((i for i, d in enumerate(items) if d["slug"] == request.args.get("p")), 0)
-    return render_template("spin.html", items=items, start=start, categories=catalog.categories(), selected=cats)
+    """Old 3D page: now the product book."""
+    return redirect(url_for("products_page"), 301)
 
 
 @app.route("/order/<int:product_id>")
@@ -366,6 +350,8 @@ def cart_add():
         _cart_add(pid, qty)
         return redirect(url_for("checkout_page"))
     _cart_add(pid, qty)
+    if request.headers.get("X-Requested-With") == "fetch":   # the product book adds without leaving the page
+        return jsonify(ok=True, count=sum(int(i.get("qty", 1)) for i in cart_items()))
     flash("Added to your cart.", "success")
     return redirect(request.form.get("next") or request.referrer or url_for("cart"))
 

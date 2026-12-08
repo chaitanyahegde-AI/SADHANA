@@ -26,7 +26,7 @@ BASE_SELECT = """
 """
 
 
-# 3D view defaults by category, used when a product has no flavour_color / flavour_notes of its own.
+# Page colour and tasting notes by category, used when a product has none of its own (product book).
 FLAVOURS = {
     "wild-honey": ("#8A4310", "Smoky · Bold · Forest flowers"),
     "hill-honey": ("#D18F1E", "Floral · Light · Clean finish"),
@@ -34,22 +34,6 @@ FLAVOURS = {
     "combo-packs": ("#A9620F", "Wild, hill and kokum together"),
 }
 SIZE_RE = re.compile(r"([\d.]+\s*(?:ml|l|g|kg))\b", re.I)
-
-
-def spin_data(p):
-    """What the 3D bottle needs, as plain JSON for the page."""
-    return {"id": p["product_id"], "name": p["name"], "slug": p["slug"], "notes": p["flavour_notes"],
-            "color": p["flavour_color"], "shape": p["bottle_shape"], "size": p["size_label"],
-            "label": _static(p.get("label_image")), "cutout": _static(p.get("cutout_image") or p.get("image")),
-            "category": p.get("category_name") or "", "short": p["short_desc"], "in_stock": p["in_stock"]}
-
-
-def _static(path):
-    if not path:
-        return None
-    if path.startswith(("http://", "https://", "/")):
-        return path
-    return "/static/images/" + path
 
 
 def _decorate(p):
@@ -74,7 +58,8 @@ def _decorate(p):
     color, notes = FLAVOURS.get(p.get("category_slug"), ("#C8821E", "Raw · Never heated"))
     p["flavour_color"] = p.get("flavour_color") or color
     p["flavour_notes"] = p.get("flavour_notes") or notes
-    p["bottle_shape"] = p.get("bottle_shape") or ("jar" if "comb" in (p["name"] or "").lower() else "bottle")
+    p["details_list"] = [tuple(x.strip() for x in line.split(":", 1)) for line in (p.get("details") or "").splitlines()
+                         if ":" in line]
     m = SIZE_RE.search(p["name"] or "")
     p["size_label"] = m.group(1).replace(" ", "") if m else ""
     return p
@@ -156,8 +141,6 @@ def get_product(slug_or_id):
         cur.execute("SELECT image FROM product_images WHERE product_id=%s ORDER BY sort_order, id", (p["product_id"],))
         gallery = [r["image"] for r in cur.fetchall()]
         p["images"] = [i for i in [p.get("image")] + gallery if i]
-        p["details_list"] = [tuple(x.strip() for x in line.split(":", 1)) for line in (p.get("details") or "").splitlines()
-                             if ":" in line]
         cur.execute("""SELECT r.rating, r.comment, r.review_date, c.name
                        FROM reviews r JOIN customers c ON c.customer_id = r.customer_id
                        WHERE r.product_id=%s ORDER BY r.review_date DESC LIMIT 30""", (p["product_id"],))

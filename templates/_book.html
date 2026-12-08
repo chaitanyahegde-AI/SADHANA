@@ -1,0 +1,104 @@
+{# The product book: photo on the left page, details on the right; scrolling turns the page.
+   Without JavaScript (or with reduced motion) the same pages show as a simple list of spreads. #}
+{% set roman = ['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII','XIV','XV','XVI','XVII','XVIII','XIX','XX'] %}
+<div class="book-wrap" data-book style="--n:{{ products|length + 1 }}">
+  <div class="book-stage" data-book-stage style="--tint:{{ products[0].flavour_color if products else '#C8821E' }}">
+    <div class="book-bar container">
+      <div class="book-title">
+        <h1>{% if q %}“{{ q }}”{% else %}The Honey Book{% endif %}</h1>
+        <span>{{ products|length }} product{{ '' if products|length == 1 else 's' }}</span>
+      </div>
+      <nav class="book-cats" aria-label="Categories">
+        <a href="{{ url_for('products_page') }}" {% if not selected and not q %}aria-current="page"{% endif %}>All</a>
+        {% for c in categories %}<a href="{{ url_for('products_page', category=c.slug) }}" {% if selected == [c.slug] %}aria-current="page"{% endif %}>{{ c.name }}</a>{% endfor %}
+      </nav>
+      <div class="view-toggle" role="group" aria-label="View">
+        <span class="on" aria-current="true"><i class="bi bi-book" aria-hidden="true"></i>Book</span>
+        <a href="{{ url_for('products_page', view='grid', **base_args) }}"><i class="bi bi-grid" aria-hidden="true"></i>Grid</a>
+      </div>
+    </div>
+
+    <div class="book" data-book-el aria-live="polite">
+      <div class="slot slot-left" data-slot="left"></div>
+      <div class="slot slot-right" data-slot="right"></div>
+      <div class="leaf" data-leaf aria-hidden="false">
+        <div class="face front" data-slot="front"></div>
+        <div class="face back" data-slot="back"></div>
+      </div>
+      <div class="gutter" aria-hidden="true"></div>
+    </div>
+
+    <div class="book-nav">
+      <button class="book-btn" type="button" data-book-prev aria-label="Previous page"><i class="bi bi-arrow-left" aria-hidden="true"></i></button>
+      <div class="book-progress"><span data-book-count>Cover</span><i><b data-book-bar></b></i></div>
+      <button class="book-btn" type="button" data-book-next aria-label="Next page"><i class="bi bi-arrow-right" aria-hidden="true"></i></button>
+    </div>
+    <p class="book-hint" data-book-hint><i class="bi bi-mouse" aria-hidden="true"></i> Scroll to turn the page</p>
+  </div>
+
+  <div class="book-pages" data-book-pages>
+    {# Page 0: cover + contents #}
+    <section class="spread" data-color="#C8821E" data-label="Cover">
+      <div class="pg pg-photo pg-cover">
+        <div class="cover-frame">
+          <img class="cover-logo" src="{{ url_for('static', filename='images/logo.png') }}" alt="" width="120" height="120">
+          <p class="cover-kicker">Sadhana</p>
+          <p class="cover-title">The Honey<br>Book</p>
+          <p class="cover-sub">Raw honey and kokum from the Malnad hills, bottled by hand.</p>
+          <p class="cover-ed">Small batches · Never heated</p>
+        </div>
+      </div>
+      <div class="pg pg-info pg-contents">
+        <p class="pg-kicker">Contents</p>
+        <h2 class="pg-name">What is in this book</h2>
+        {% if products %}
+        <ol class="toc">
+          {% for p in products %}
+          <li><a href="{{ url_for('product_detail', slug=p.slug) }}" data-goto="{{ loop.index }}"><span class="toc-no">{{ roman[loop.index0] if loop.index0 < 20 else loop.index }}</span><span class="toc-name">{{ p.name }}</span><span class="toc-dots" aria-hidden="true"></span><span class="toc-price">{{ p.price|inr }}</span></a></li>
+          {% endfor %}
+        </ol>
+        <p class="pg-foot">Turn the page <i class="bi bi-arrow-right" aria-hidden="true"></i></p>
+        {% else %}
+        <p class="pg-desc">Nothing matches this search. <a href="{{ url_for('products_page') }}">Open the full book</a>.</p>
+        {% endif %}
+      </div>
+    </section>
+
+    {% for p in products %}
+    {% set no = roman[loop.index0] if loop.index0 < 20 else loop.index %}
+    <section class="spread" data-color="{{ p.flavour_color }}" data-label="{{ '%02d'|format(loop.index) }} / {{ '%02d'|format(products|length) }}" style="--c:{{ p.flavour_color }}">
+      <div class="pg pg-photo">
+        <figure class="plate">
+          {% set u = image_url(p.image) %}
+          {% if u %}<img src="{{ u }}" alt="{{ p.name }}" loading="lazy" decoding="async">
+          {% else %}<div class="plate-ph" role="img" aria-label="{{ p.name }}"><span>{{ p.name[0] }}</span><small>Photo coming soon</small></div>{% endif %}
+          {% if p.badge %}<span class="plate-badge">{{ p.badge }}</span>{% endif %}
+        </figure>
+        <p class="plate-cap"><em>Plate {{ no }}</em> · {{ p.category_name or 'Sadhana' }}</p>
+      </div>
+      <div class="pg pg-info">
+        <p class="pg-kicker"><span>No. {{ '%02d'|format(loop.index) }}</span><span>{{ p.category_name or '' }}</span></p>
+        <h2 class="pg-name"><a href="{{ url_for('product_detail', slug=p.slug) }}">{{ p.name }}</a></h2>
+        <p class="pg-notes"><i aria-hidden="true"></i>{{ p.flavour_notes }}</p>
+        {% if p.short_desc %}<p class="pg-desc">{{ p.short_desc }}</p>{% endif %}
+        {% if p.details_list %}
+        <dl class="pg-dl">{% for k, v in p.details_list[:3] %}<div><dt>{{ k }}</dt><dd>{{ v }}</dd></div>{% endfor %}</dl>
+        {% endif %}
+        <div class="pg-buy">
+          <div class="pg-price">
+            <b>{{ p.price|inr }}</b>{% if p.mrp %}<s><span class="sr-only">Was </span>{{ p.mrp|inr }}</s><em>{{ p.discount_pct }}% off</em>{% endif %}
+            {% if p.review_count %}<span class="pg-rating">{{ ui.stars(p.avg_rating) }} <small>{{ '%.1f'|format(p.avg_rating) }} ({{ p.review_count }})</small></span>{% endif %}
+          </div>
+          <form class="pg-form" method="post" action="{{ url_for('cart_add') }}" data-quick-add>{{ ui.csrf() }}
+            <input type="hidden" name="product_id" value="{{ p.product_id }}">
+            <div class="qty"><button type="button" data-step="-1" aria-label="Decrease quantity"><i class="bi bi-dash" aria-hidden="true"></i></button><label class="sr-only" for="bq{{ p.product_id }}">Quantity</label><input id="bq{{ p.product_id }}" name="qty" type="number" value="1" min="1" max="{{ [p.stock, 50]|min if p.stock else 1 }}"><button type="button" data-step="1" aria-label="Increase quantity"><i class="bi bi-plus" aria-hidden="true"></i></button></div>
+            <button class="btn btn-primary pg-add" type="submit" {% if not p.in_stock %}disabled{% endif %}><i class="bi bi-bag-plus" aria-hidden="true"></i><span>{{ 'Add to cart' if p.in_stock else 'Sold out' }}</span></button>
+          </form>
+          <a class="pg-more" href="{{ url_for('product_detail', slug=p.slug) }}">Full details and reviews <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+        </div>
+        <p class="pg-foot"><span>{{ loop.index * 2 + 1 }}</span></p>
+      </div>
+    </section>
+    {% endfor %}
+  </div>
+</div>

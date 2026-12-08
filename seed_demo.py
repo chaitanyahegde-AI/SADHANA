@@ -111,7 +111,7 @@ def seed(conn=None):
              grams, now - timedelta(days=days_old)))
         pid = cur.lastrowid
         if "Honeycomb" in name:
-            cur.execute("UPDATE products SET bottle_shape='jar', flavour_color='#B8741A', "
+            cur.execute("UPDATE products SET flavour_color='#B8741A', "
                         "flavour_notes='Waxy · Chewy · Straight from the frame' WHERE product_id=%s", (pid,))
         elif "with Honey" in name:
             cur.execute("UPDATE products SET flavour_color='#7E2A26', flavour_notes='Tangy · Honey-sweet · Cooling' "
