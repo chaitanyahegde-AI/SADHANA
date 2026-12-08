@@ -32,24 +32,75 @@
     io.observe(el);
   }
 
+  /* Real-photo 360: draws photo N of the set on a canvas; drag turns it, it turns slowly by itself. */
+  function seqPlayer(canvas, opts) {
+    var ctx = canvas.getContext("2d"), imgs = [], f = 0, raf = 0, last = 0, drag = false, lx = 0, dx = 0, t0 = 0, on = false;
+    var auto = opts.autoRotate !== false && !reduce;
+    function draw() {
+      if (!imgs.length) return;
+      var im = imgs[((Math.round(f) % imgs.length) + imgs.length) % imgs.length];
+      if (!im.complete || !im.naturalWidth) return;
+      var dpr = Math.min(window.devicePixelRatio || 1, 2), w = canvas.clientWidth, h = canvas.clientHeight;
+      if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+      var k = Math.min(canvas.width / im.naturalWidth, canvas.height / im.naturalHeight) * 0.92;
+      var iw = im.naturalWidth * k, ih = im.naturalHeight * k;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(im, (canvas.width - iw) / 2, (canvas.height - ih) / 2, iw, ih);
+    }
+    function tick(t) {
+      raf = 0; if (!on) return;
+      var dt = Math.min(0.05, (t - last) / 1000); last = t;
+      if (auto && !drag) f += dt * 10;
+      draw();
+      if (auto || drag) raf = requestAnimationFrame(tick);
+    }
+    function kick() { if (!raf && on) { last = performance.now(); raf = requestAnimationFrame(tick); } }
+    canvas.addEventListener("pointerdown", function (e) { drag = true; lx = e.clientX; dx = 0; t0 = Date.now(); canvas.setPointerCapture(e.pointerId); kick(); });
+    canvas.addEventListener("pointermove", function (e) { if (!drag) return; var d = e.clientX - lx; lx = e.clientX; dx += d; f -= d / 9; draw(); });
+    function up() {
+      if (!drag) return; drag = false;
+      var fling = Math.abs(dx) > canvas.clientWidth * 0.35 || (Math.abs(dx) > 60 && Math.abs(dx) / (Date.now() - t0) > 1.1);
+      if (fling && opts.onSwipe) opts.onSwipe(dx < 0 ? 1 : -1);
+    }
+    canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
+    return {
+      load: function (frames) {
+        // Preload every frame; start drawing as soon as the first one is in.
+        imgs = frames.map(function (src, i) { var im = new Image(); im.decoding = "async"; if (i === 0) im.onload = draw; im.src = src; return im; });
+        f = 0; on = true; draw(); kick();
+      },
+      stop: function () { on = false; }
+    };
+  }
+
   function startViewer(root, opts, first) {
-    var canvasBox = $("[data-spin-canvas]", root), fallback = $("[data-spin-fallback]", root);
-    var api = { viewer: null, show: function (item) { showFallback(item); } };
-    function showFallback(item) {
+    var canvasBox = $("[data-spin-canvas]", root), fallback = $("[data-spin-fallback]", root), seqCanvas = $("[data-spin-seq]", root);
+    var viewer = null, want = null, no3d = false, seq = null;
+    function photo(item) {
       if (!fallback) return;
       if (item.cutout) { fallback.src = item.cutout; fallback.hidden = false; } else { fallback.hidden = true; }
       fallback.classList.remove("swap"); void fallback.offsetWidth; fallback.classList.add("swap");
     }
-    showFallback(first);
-    loadBottle().then(function (B) {
-      if (!B.supported()) return;
-      api.viewer = B.create(canvasBox, opts);
-      api.viewer.show(first, 0);
-      if (fallback) fallback.hidden = true;
-      root.classList.add("is-3d");
-      api.show = function (item, dir) { api.viewer.show(item, dir); };
-    }).catch(function () { /* keep the photo */ });
-    return api;
+    function show(item, dir) {
+      if (item.frames && item.frames.length && seqCanvas) {
+        want = null; canvasBox.hidden = true; if (fallback) fallback.hidden = true;
+        seqCanvas.hidden = false; seq = seq || seqPlayer(seqCanvas, opts); seq.load(item.frames);
+        seqCanvas.classList.remove("swap"); void seqCanvas.offsetWidth; seqCanvas.classList.add("swap");
+        return;
+      }
+      if (seqCanvas) { seqCanvas.hidden = true; if (seq) seq.stop(); }
+      canvasBox.hidden = false;
+      if (viewer) { viewer.show(item, dir); return; }
+      photo(item); want = item;
+      if (no3d) return;
+      loadBottle().then(function (B) {
+        if (!B.supported()) { no3d = true; return; }
+        if (!viewer) { viewer = B.create(canvasBox, opts); root.classList.add("is-3d"); }
+        if (want) { viewer.show(want, 0); want = null; if (fallback) fallback.hidden = true; }
+      }).catch(function () { no3d = true; /* keep the photo */ });
+    }
+    show(first, 0);
+    return { show: show };
   }
 
   /* ---------------- carousel ---------------- */
@@ -59,7 +110,8 @@
     var index = Math.min(parseInt(root.dataset.start || "0", 10) || 0, items.length - 1);
     var tabs = $$(".spin-strip [role=tab]", root);
     var f = function (k) { return $('[data-f="' + k + '"]', root); };
-    var stage = null, busyUntil = 0;
+    var stage = null, busyUntil = 0, dots = $$("[data-dot]", root);
+    var pin = root.parentNode && root.parentNode.hasAttribute("data-spin-pin") ? root.parentNode : null;
     var pad = function (n) { return (n < 10 ? "0" : "") + n; };
 
     function render(item) {
@@ -67,6 +119,9 @@
       f("count").textContent = pad(index + 1) + " / " + pad(items.length);
       f("category").textContent = item.category;
       f("name").textContent = item.name;
+      var ghost = f("ghost"); if (ghost) ghost.textContent = item.name.split(/[ ,]/)[0];
+      var qty = f("qty"); if (qty) qty.value = 1;
+      dots.forEach(function (d, i) { if (i === index) d.setAttribute("aria-current", "true"); else d.removeAttribute("aria-current"); });
       f("notes").textContent = item.notes;
       f("short").textContent = item.short || "";
       f("price").textContent = item.price;
@@ -90,14 +145,40 @@
       }
     }
 
-    function go(i, dir) {
-      var now = Date.now();
-      if (now < busyUntil) return;
-      busyUntil = now + (reduce ? 120 : 650);
-      index = (i + items.length) % items.length;
+    function select(i, dir) {
+      index = i;
       render(items[index]);
       if (stage) stage.show(items[index], dir || 0);
     }
+    // Pinned (home page): the page scroll decides the bottle; buttons scroll the page to that bottle.
+    function pinTop(i) {
+      var top = pin.getBoundingClientRect().top + window.pageYOffset, span = pin.offsetHeight - root.offsetHeight;
+      return top + span * (items.length > 1 ? i / (items.length - 1) : 0);
+    }
+    function go(i, dir) {
+      if (pin) {
+        i = Math.max(0, Math.min(items.length - 1, i));
+        window.scrollTo({ top: pinTop(i) + 2, behavior: reduce ? "auto" : "smooth" });
+        return;
+      }
+      var now = Date.now();
+      if (now < busyUntil) return;
+      busyUntil = now + (reduce ? 120 : 650);
+      select((i + items.length) % items.length, dir);
+    }
+    if (pin) {
+      var ticking = false;
+      var onScroll = function () {
+        ticking = false;
+        var span = pin.offsetHeight - root.offsetHeight;
+        if (span <= 0) return;
+        var p = (window.pageYOffset - (pin.getBoundingClientRect().top + window.pageYOffset)) / span;
+        var i = Math.max(0, Math.min(items.length - 1, Math.round(p * (items.length - 1))));
+        if (i !== index) select(i, i > index ? 1 : -1);
+      };
+      window.addEventListener("scroll", function () { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
+    }
+    dots.forEach(function (d, i) { d.addEventListener("click", function () { go(i, i > index ? 1 : -1); }); });
     var next = function () { go(index + 1, 1); };
     var prev = function () { go(index - 1, -1); };
 

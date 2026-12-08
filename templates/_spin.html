@@ -1,12 +1,20 @@
 {% import "_macros.html" as ui with context %}
 {# Flavour spin: a 3D bottle you can turn; swipe / scroll sideways for the next flavour.
-   Usage: {% from "_spin.html" import flavour_spin %}{{ flavour_spin(items, start=0, full=False) }} #}
-{% macro flavour_spin(items, start=0, full=False, heading="Flavour spin") -%}
+   pin=True: the section sticks to the screen and each scroll step down brings the next bottle (home page).
+   A product with photos in static/images/spin/<slug>/ (01.png, 02.png, ...) turns as a real-photo 360 instead of 3D.
+   Usage: {% from "_spin.html" import flavour_spin %}{{ flavour_spin(items, start=0, full=False, pin=False) }} #}
+{% macro flavour_spin(items, start=0, full=False, heading="Flavour spin", pin=False) -%}
 {% set first = items[start] %}
-<section class="spin dark {{ 'spin-full' if full }}" data-spin data-start="{{ start }}" {% if full %}data-wheel="any" data-sync-url{% endif %}
+{% if pin %}<div class="spin-pin" data-spin-pin style="--n:{{ items|length }}">{% endif %}
+<section class="spin dark {{ 'spin-full' if full }} {{ 'spin-pinned' if pin }}" data-spin data-start="{{ start }}" {% if full %}data-wheel="any" data-sync-url{% endif %}
          style="--flavour:{{ first.color }}" aria-roledescription="carousel" aria-label="{{ heading }}: our products in 3D" tabindex="-1">
   <div class="spin-glow" aria-hidden="true"></div>
   <div class="grid-bg" aria-hidden="true"></div>
+  <svg class="spin-drip" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0,0 H1440 V14 H1350 C1339,14 1340,33 1338,41 C1336,54 1324,54 1322,41 C1320,33 1321,14 1310,14 H1193 C1181,14 1182,43 1180,56 C1177,72 1163,72 1160,56 C1158,43 1159,14 1147,14 H1028 C1018,14 1019,26 1018,32 C1016,42 1004,42 1002,32 C1001,26 1002,14 992,14 H883 C870,14 871,40 870,52 C867,68 853,68 850,52 C849,40 850,14 837,14 H709 C699,14 700,30 698,38 C696,50 684,50 682,38 C680,30 681,14 671,14 H544 C531,14 532,46 530,60 C528,78 512,78 510,60 C508,46 509,14 496,14 H397 C388,14 389,24 387,28 C386,38 374,38 373,28 C371,24 372,14 363,14 H252 C240,14 241,38 239,49 C237,64 223,64 221,49 C219,38 220,14 208,14 H109 C98,14 99,28 98,35 C96,46 84,46 82,35 C81,28 82,14 71,14 H0 Z"/></svg>
+  <div class="spin-deco" aria-hidden="true">
+    {%- for i in range(7) %}<i class="hex" style="--x:{{ (i * 37 + 8) % 92 }}%;--y:{{ (i * 53 + 12) % 80 }}%;--s:{{ 28 + (i * 17) % 46 }}px;--d:{{ 14 + (i * 5) % 11 }}s;--delay:-{{ i * 3 }}s"></i>{% endfor %}
+    {%- for i in range(16) %}<i class="spark" style="--x:{{ (i * 29 + 40) % 100 }}%;--y:{{ (i * 41 + 20) % 100 }}%;--d:{{ 6 + (i * 7) % 9 }}s;--delay:-{{ i * 0.7 }}s"></i>{% endfor %}
+  </div>
   <div class="container spin-grid">
     <div class="spin-info">
       <span class="eyebrow"><i class="bi bi-box" aria-hidden="true"></i>{{ heading }} <span class="spin-count" data-f="count">{{ '%02d'|format(start + 1) }} / {{ '%02d'|format(items|length) }}</span></span>
@@ -18,14 +26,17 @@
       <div class="spin-actions">
         <form method="post" action="{{ url_for('cart_add') }}">{{ ui.csrf() }}
           <input type="hidden" name="product_id" value="{{ first.id }}" data-f="id">
+          <div class="qty qty-glass"><button type="button" data-step="-1" aria-label="Decrease quantity"><i class="bi bi-dash" aria-hidden="true"></i></button><label class="sr-only" for="spin-qty{{ heading|length }}">Quantity</label><input id="spin-qty{{ heading|length }}" name="qty" type="number" value="1" min="1" max="50" data-f="qty"><button type="button" data-step="1" aria-label="Increase quantity"><i class="bi bi-plus" aria-hidden="true"></i></button></div>
           <button class="btn btn-white btn-lg" type="submit" data-f="buy" {% if not first.in_stock %}disabled{% endif %}><i class="bi bi-bag-plus" aria-hidden="true"></i><span>{{ 'Add to cart' if first.in_stock else 'Sold out' }}</span></button>
         </form>
         <a class="btn btn-glass btn-lg" href="{{ first.url }}" data-f="url">View details</a>
       </div>
-      <p class="spin-hint"><i class="bi bi-hand-index" aria-hidden="true"></i> Drag the bottle to turn it. Swipe or scroll sideways for the next flavour.</p>
+      <p class="spin-hint"><i class="bi bi-hand-index" aria-hidden="true"></i> Drag the bottle to turn it. {{ 'Scroll down' if pin else 'Swipe or scroll sideways' }} for the next flavour.</p>
     </div>
     <div class="spin-stage">
+      <p class="spin-ghost" data-f="ghost" aria-hidden="true">{{ first.name.replace(',', ' ').split()[0] }}</p>
       <div class="spin-canvas" data-spin-canvas></div>
+      <canvas class="spin-seq" data-spin-seq hidden></canvas>
       <img class="spin-fallback" data-spin-fallback alt="" hidden>
       <button class="spin-arrow prev" type="button" data-spin-prev aria-label="Previous flavour"><i class="bi bi-arrow-left" aria-hidden="true"></i></button>
       <button class="spin-arrow next" type="button" data-spin-next aria-label="Next flavour"><i class="bi bi-arrow-right" aria-hidden="true"></i></button>
@@ -38,6 +49,12 @@
       {% endfor %}
     </div>
   </div>
+  {% if pin %}
+  <nav class="spin-dots" aria-label="Jump to a flavour">
+    {% for it in items %}<button type="button" data-dot="{{ loop.index0 }}" style="--c:{{ it.color }}" aria-label="{{ it.name }}" {% if loop.index0 == start %}aria-current="true"{% endif %}></button>{% endfor %}
+  </nav>
+  {% endif %}
   <script type="application/json" data-spin-items>{{ items|tojson }}</script>
 </section>
+{% if pin %}</div>{% endif %}
 {%- endmacro %}

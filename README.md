@@ -95,7 +95,9 @@ Keep photos around 1600px wide and under 300 KB.
   product card, and as a **Photos | 3D** switch on each product page (`/product/<slug>#3d` opens it directly).
 * Photos it uses, found by the product's slug (see `docs/PHOTO_PROMPTS.md` for sizes and AI prompts):
   `static/images/products/<slug>.jpg`, `static/images/cutouts/<slug>.png` (shown on phones without 3D),
-  `static/images/labels/<slug>.png` (flat label wrapped round the bottle; without it a label is drawn from the name).
+  `static/images/labels/<slug>.png` (flat label wrapped round the bottle; without it a label is drawn from the name),
+  and optionally `static/images/spin/<slug>/01.png…24.png` (real photos all the way round, used instead of 3D).
+* On the home page the spin is pinned: it stays on screen and each scroll step brings the next bottle.
 * Bottle colour: **Admin → Products**, the colour box. Default colours and tasting notes per category: `FLAVOURS` in `catalog.py`.
   A product with "comb" in its name is shown as a jar.
 * The 3D code is `static/js/src/bottle3d.js` (three.js, MIT), bundled into `static/js/bottle3d.js`. It loads only when a 3D view is on screen.

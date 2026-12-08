@@ -516,7 +516,9 @@ table.table{width:100%;border-collapse:collapse;font-size:.92rem}
 .lead{max-width:680px}
 
 /* ---------- Flavour spin (3D bottle carousel) ---------- */
-.spin{--flavour:#C8821E;min-height:min(92svh,900px);display:flex;flex-direction:column;justify-content:center;padding:var(--s7) 0 var(--s6);transition:background-color .8s ease}
+@property --flavour{syntax:"<color>";inherits:true;initial-value:#C8821E}
+.spin{--flavour:#C8821E;min-height:min(92svh,900px);display:flex;flex-direction:column;justify-content:center;padding:var(--s7) 0 var(--s6);transition:--flavour .9s ease;
+  background:color-mix(in srgb,var(--flavour) 14%,var(--dark))}
 .spin-full{min-height:calc(100svh - 72px)}
 .spin:focus{outline:none}
 .spin-glow{position:absolute;inset:-20%;z-index:-2;pointer-events:none;transition:background .8s ease;
@@ -537,7 +539,8 @@ table.table{width:100%;border-collapse:collapse;font-size:.92rem}
 .spin-price{font-family:var(--serif);font-size:2rem;color:#fff;margin-bottom:var(--s5)}
 .spin-price s{font-family:"DM Sans",sans-serif;font-size:1rem;color:rgba(255,255,255,.5);margin-left:8px}
 .spin-actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
-.spin-actions form{margin:0}
+.spin-actions form{margin:0;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.spin-actions .qty{border-radius:999px;height:52px}
 .spin-hint{margin:var(--s5) 0 0;font-size:.85rem;color:rgba(255,255,255,.6)}
 .spin-stage{position:relative;height:min(68svh,640px);min-height:340px}
 .spin-canvas{position:absolute;inset:0}
@@ -567,7 +570,40 @@ table.table{width:100%;border-collapse:collapse;font-size:.92rem}
   .spin-arrow{width:44px;height:44px}
   .spin-hint{display:none}
 }
-@media (prefers-reduced-motion:reduce){.spin-info.swap > *,.spin-fallback.swap{animation:none}}
+/* honey feel: drip edge, floating honeycomb, sparks, big faded name, side dots */
+.spin-drip{position:absolute;top:0;left:0;width:100%;height:clamp(44px,5vw,80px);fill:var(--flavour);z-index:1;pointer-events:none;
+  filter:drop-shadow(0 4px 6px rgba(0,0,0,.25))}
+.spin-deco{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.spin-deco i{position:absolute;left:var(--x);top:var(--y);animation:floaty var(--d) ease-in-out var(--delay) infinite alternate}
+.spin-deco .hex{width:var(--s);aspect-ratio:1/1.1547;background:color-mix(in srgb,var(--flavour) 45%,transparent);opacity:.35;
+  clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.spin-deco .spark{width:5px;height:5px;border-radius:50%;background:#FFD27A;box-shadow:0 0 10px 2px rgba(255,200,90,.7);opacity:.7;
+  animation-name:sparkle}
+@keyframes floaty{from{transform:translate(0,0) rotate(0)}to{transform:translate(18px,-40px) rotate(40deg)}}
+@keyframes sparkle{0%{transform:translateY(0);opacity:0}30%{opacity:.8}100%{transform:translateY(-90px);opacity:0}}
+.spin-ghost{position:absolute;left:50%;top:50%;translate:-50% -50%;margin:0;white-space:nowrap;text-align:center;pointer-events:none;
+  font-family:var(--serif);font-weight:700;font-size:clamp(4rem,12vw,12rem);line-height:1;letter-spacing:-.02em;
+  color:transparent;-webkit-text-stroke:1px rgba(255,255,255,.1);background:linear-gradient(rgba(255,255,255,.08),rgba(255,255,255,0));
+  -webkit-background-clip:text;background-clip:text;text-wrap:balance}
+.spin-stage .spin-canvas,.spin-stage .spin-seq,.spin-stage .spin-fallback{z-index:1}
+.spin-seq{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:pan-y;filter:drop-shadow(0 30px 40px rgba(0,0,0,.45))}
+.spin-seq.swap{animation:spinIn .5s ease both}
+.qty-glass{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.25)}
+.qty-glass button,.qty-glass input{color:#fff;background:none}
+.spin-dots{position:absolute;right:clamp(10px,1.6vw,28px);top:50%;translate:0 -50%;display:flex;flex-direction:column;gap:10px;z-index:3}
+.spin-dots button{width:12px;height:12px;border-radius:50%;padding:0;cursor:pointer;border:2px solid rgba(255,255,255,.5);background:transparent;transition:transform .25s,background .25s}
+.spin-dots button:hover{transform:scale(1.25)}
+.spin-dots button[aria-current]{background:var(--c);border-color:#fff;transform:scale(1.35)}
+/* pinned: the section stays on screen while the page scrolls; one step = one bottle */
+.spin-pin{position:relative;height:calc(100svh + (var(--n) - 1) * 55svh)}
+.spin-pin > .spin{position:sticky;top:72px;height:calc(100svh - 72px);min-height:0;overflow:hidden;padding-top:clamp(48px,6vw,88px)}
+@media (max-width:900px){
+  .spin-dots{right:8px;gap:8px} .spin-dots button{width:10px;height:10px}
+  .spin-pinned .spin-strip,.spin-pinned .spin-short{display:none}
+  .spin-pinned .spin-stage{height:40svh;min-height:240px}
+  .spin-ghost{font-size:clamp(3rem,16vw,6rem)}
+}
+@media (prefers-reduced-motion:reduce){.spin-info.swap > *,.spin-fallback.swap,.spin-seq.swap{animation:none}.spin-deco i{animation:none}.spin{transition:none}}
 
 /* product page: Photos | 3D view */
 .view-tabs{display:inline-flex;gap:4px;padding:4px;border-radius:999px;background:var(--subtle);margin-bottom:12px}

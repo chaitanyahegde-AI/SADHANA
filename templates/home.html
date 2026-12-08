@@ -54,7 +54,7 @@
 </section>
 {% endif %}
 
-{% if spin %}{% from "_spin.html" import flavour_spin with context %}{{ flavour_spin(spin, heading="Flavour spin") }}{% endif %}
+{% if spin %}{% from "_spin.html" import flavour_spin with context %}{{ flavour_spin(spin, heading="Flavour spin", pin=True) }}{% endif %}
 
 <section class="section">
   <div class="container">

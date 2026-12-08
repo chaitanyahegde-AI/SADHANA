@@ -10,6 +10,7 @@ images/
   products/<slug>.jpg        one photo per product (list below)
   cutouts/<slug>.png         bottle on a TRANSPARENT background, for the flavour spin
   labels/<slug>.png          flat label artwork, wrapped around the 3D bottle
+  spin/<slug>/01.png ... 24.png   OPTIONAL real-photo 360 (replaces the 3D bottle for that product)
 ```
 
 Rules for all photos
@@ -93,6 +94,18 @@ The 3D bottle wraps it all the way round.
 
 Prompt (if designing with AI or Canva):
 > Flat horizontal product label design for a premium Indian honey brand "Sadhana", 2048x900, left half is the front with the product name "[NAME]" in an elegant serif, a small bee and leaf line drawing, cream paper texture, gold foil accents; right half is the back panel with small neat text blocks; flat, front-on, no bottle, no perspective
+
+## 6. Optional: real-photo 360 (`spin/<slug>/01.png` … `24.png`)
+
+The most realistic option: your **real bottle** turning, made from photos. If a product has this folder,
+the spin uses these photos for it instead of the 3D bottle. Products without one keep the 3D bottle.
+
+1. Put the bottle on a lazy Susan or turntable, in front of a plain wall, with the phone on a stand (do not move it).
+2. Mark 24 even steps on the turntable (every 15°). Take one photo per step, all the way round.
+3. Remove the background from all 24 (remove.bg does batches), crop them all the same, 1200×1800 PNG.
+4. Name them `01.png` to `24.png` in turning order and put them in `static/images/spin/<slug>/`.
+
+No AI prompt for this: AI cannot keep the same bottle consistent across 24 angles. Real photos only.
 
 ---
 

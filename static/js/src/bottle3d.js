@@ -253,6 +253,8 @@ export function create(container, opts = {}) {
       velocity *= Math.pow(0.04, dt);
       current.rotation.y += velocity * dt + (auto ? spin * dt : 0);
     }
+    // Gentle bob while idle (the shadow on the floor stays put).
+    if (current && auto && !anim) current.position.y = Math.sin(t / 900) * 0.07;
     renderer.render(scene, camera);
     if (visible && (auto || anim || Math.abs(velocity) > 0.01 || dragging)) kick();
   }

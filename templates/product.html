@@ -25,6 +25,7 @@
     <div class="bottle-view dark" style="--flavour:{{ product.flavour_color }}" data-bottle='{{ spin_item|tojson }}'>
       <div class="spin-glow" aria-hidden="true"></div>
       <div class="spin-canvas" data-spin-canvas></div>
+      <canvas class="spin-seq" data-spin-seq hidden></canvas>
       <img class="spin-fallback" data-spin-fallback alt="" hidden>
       <span class="bottle-notes">{{ product.flavour_notes }}</span>
     </div>

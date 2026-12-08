@@ -262,6 +262,10 @@ def spin_items(products):
         d["label"] = image_url(p.get("label_image")) or by_name("labels", ("png", "jpg", "webp"))
         d["cutout"] = (image_url(p.get("cutout_image")) or by_name("cutouts", ("png", "webp"))
                        or image_url(p.get("image")))
+        # Real-photo 360: static/images/spin/<slug>/01.png, 02.png, ... (photos taken all the way round).
+        fdir = os.path.join(HERE, "static", "images", "spin", p["slug"])
+        d["frames"] = ([f"/static/images/spin/{p['slug']}/{n}" for n in sorted(os.listdir(fdir))
+                        if n.lower().endswith((".png", ".webp", ".jpg"))] if os.path.isdir(fdir) else [])
         d["price"] = inr_filter(p["price"])
         d["mrp"] = inr_filter(p["mrp"]) if p.get("mrp") else None
         d["url"] = url_for("product_detail", slug=p["slug"])
