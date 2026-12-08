@@ -39,6 +39,10 @@
   <div>
     <div class="toolbar">
       <button class="btn btn-outline filters-toggle" type="button" data-toggle="filters" aria-controls="filters" aria-expanded="false"><i class="bi bi-sliders" aria-hidden="true"></i>Filters</button>
+      <div class="view-toggle" role="group" aria-label="View">
+        <span class="on" aria-current="true"><i class="bi bi-grid" aria-hidden="true"></i>Grid</span>
+        <a href="{{ url_for('spin_page', category=selected) }}"><i class="bi bi-box" aria-hidden="true"></i>3D spin</a>
+      </div>
       <form class="sort" action="{{ url_for('products_page') }}">
         {% for k, vals in base_args.items() if k != 'sort' %}{% for v in vals %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{% endfor %}
         <label class="small muted" for="sort">Sort by</label>

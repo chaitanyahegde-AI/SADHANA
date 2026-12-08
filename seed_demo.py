@@ -110,6 +110,12 @@ def seed(conn=None):
             (name, slug, cat_ids[cat], short, DESCRIPTIONS[cat], DETAILS[cat], price, mrp, badge, stock, image,
              grams, now - timedelta(days=days_old)))
         pid = cur.lastrowid
+        if "Honeycomb" in name:
+            cur.execute("UPDATE products SET bottle_shape='jar', flavour_color='#B8741A', "
+                        "flavour_notes='Waxy · Chewy · Straight from the frame' WHERE product_id=%s", (pid,))
+        elif "with Honey" in name:
+            cur.execute("UPDATE products SET flavour_color='#7E2A26', flavour_notes='Tangy · Honey-sweet · Cooling' "
+                        "WHERE product_id=%s", (pid,))
         prod_ids.append((pid, Decimal(price), name))
         for i, g in enumerate(gallery):
             cur.execute("INSERT INTO product_images (product_id, image, sort_order) VALUES (%s,%s,%s)", (pid, g, i))

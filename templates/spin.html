@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "_spin.html" import flavour_spin with context %}
+{% block title %}Flavour spin: our bottles in 3D | {{ store_name }}{% endblock %}
+{% block description %}Turn every Sadhana bottle in 3D and swipe through the flavours.{% endblock %}
+{% block content %}
+{{ flavour_spin(items, start=start, full=True) }}
+<div class="container spin-filters" aria-label="Show only">
+  <a href="{{ url_for('spin_page') }}" {% if not selected %}aria-current="page"{% endif %}>All</a>
+  {% for c in categories if c.product_count %}<a href="{{ url_for('spin_page', category=c.slug) }}" {% if c.slug in selected %}aria-current="page"{% endif %}>{{ c.name }}</a>{% endfor %}
+  <a class="spin-grid-link" href="{{ url_for('products_page', category=selected) }}"><i class="bi bi-grid" aria-hidden="true"></i>Grid view</a>
+</div>
+{% endblock %}

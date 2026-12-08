@@ -2,14 +2,15 @@
 {% block admin %}
 <h1 style="font-size:1.9rem">Products</h1>
 <div class="card table-wrap"><table class="table">
-  <thead><tr><th scope="col">Product</th><th scope="col">Sold</th><th scope="col">Rating</th><th scope="col">Price (₹)</th><th scope="col">Stock</th><th scope="col">Live</th><th scope="col"><span class="sr-only">Save</span></th></tr></thead>
+  <thead><tr><th scope="col">Product</th><th scope="col">Sold</th><th scope="col">Rating</th><th scope="col">Price (₹)</th><th scope="col">Stock</th><th scope="col">Colour</th><th scope="col">Live</th><th scope="col"><span class="sr-only">Save</span></th></tr></thead>
   <tbody>{% for p in products %}
   <tr><td><div style="display:flex;gap:12px;align-items:center"><div class="thumb thumb-sm">{{ ui.photo(p.image, '') }}</div><div><a class="strong" href="{{ url_for('product_detail', slug=p.slug) }}">{{ p.name }}</a><br><span class="small muted">{{ p.category_name or '' }}</span></div></div></td>
     <td class="num">{{ sold.get(p.product_id, 0) }}</td>
     <td>{{ '%.1f'|format(p.avg_rating) if p.review_count else '-' }}</td>
-    <td colspan="4"><form method="post" style="display:flex;gap:8px;align-items:center">{{ ui.csrf() }}<input type="hidden" name="product_id" value="{{ p.product_id }}">
+    <td colspan="5"><form method="post" style="display:flex;gap:8px;align-items:center">{{ ui.csrf() }}<input type="hidden" name="product_id" value="{{ p.product_id }}">
       <label class="sr-only" for="pr{{ p.product_id }}">Price</label><input class="input input-sm" id="pr{{ p.product_id }}" name="price" type="number" step="0.01" min="0" value="{{ p.price }}" style="width:110px">
       <label class="sr-only" for="st{{ p.product_id }}">Stock</label><input class="input input-sm" id="st{{ p.product_id }}" name="stock" type="number" min="0" value="{{ p.stock }}" style="width:84px">
+      <label class="sr-only" for="fc{{ p.product_id }}">Bottle colour in the 3D spin</label><input id="fc{{ p.product_id }}" name="flavour_color" type="color" value="{{ p.flavour_color }}" title="Bottle colour in the 3D spin" style="width:40px;height:32px;padding:2px;border:1px solid var(--line);border-radius:8px;background:none">
       <label class="check" style="margin:0"><input type="checkbox" name="is_active" value="1" {% if p.is_active is none or p.is_active %}checked{% endif %}><span class="sr-only">Live</span></label>
       {% if p.stock == 0 %}<span class="badge b-red">Sold out</span>{% elif p.low_stock %}<span class="badge b-amber">Low</span>{% endif %}
       <button class="btn btn-sm btn-outline">Save</button></form></td></tr>

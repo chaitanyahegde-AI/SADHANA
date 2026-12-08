@@ -498,7 +498,7 @@ def test_all_pages_render(app_client):
     token = data["pay_url"].rsplit("/", 1)[1]
     slug = db_one("SELECT COALESCE(slug, product_id) s FROM products LIMIT 1")["s"]
     for url in ["/", "/products", "/products?sort=price_desc&stock=1&rating=4", "/products?q=honey",
-                f"/product/{slug}", "/about", "/cart", "/login", "/signup", "/admin",
+                f"/product/{slug}", "/about", "/spin", f"/spin?p={slug}", "/spin?category=wild-honey", "/cart", "/login", "/signup", "/admin",
                 data["success_url"], f"/pay/{token}", f"/track/{token}"]:
         assert app_client.get(url).status_code == 200, url
     assert app_client.get("/does-not-exist").status_code == 404

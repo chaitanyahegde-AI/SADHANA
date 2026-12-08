@@ -30,6 +30,11 @@ CREATE TABLE IF NOT EXISTS products (
     is_active      TINYINT(1) NOT NULL DEFAULT 1,
     image          VARCHAR(255),
     weight_grams   INT NOT NULL DEFAULT 500,         -- for international shipping rates
+    flavour_color  VARCHAR(7) NULL,                  -- liquid colour in the 3D view, e.g. #7A3E0A
+    flavour_notes  VARCHAR(255) NULL,                -- e.g. "Smoky · Rich · Forest flowers"
+    label_image    VARCHAR(255) NULL,                -- flat label artwork wrapped on the 3D bottle
+    cutout_image   VARCHAR(255) NULL,                -- bottle photo on a transparent background (PNG)
+    bottle_shape   VARCHAR(20) NOT NULL DEFAULT 'bottle',  -- bottle | jar
     created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_products_category (category_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

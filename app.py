@@ -217,6 +217,7 @@ def home():
         featured=catalog.featured(8),
         testimonials=catalog.testimonials(6),
         stats=stats,
+        spin=spin_items(catalog.list_products(in_stock=True, per_page=8)["items"]),
     )
 
 
@@ -246,7 +247,38 @@ def product_detail(slug):
     product = catalog.get_product(slug)
     if not product or not product.get("is_active", 1):
         abort(404)
-    return render_template("product.html", product=product, similar=catalog.similar(product))
+    return render_template("product.html", product=product, similar=catalog.similar(product),
+                           spin_item=spin_items([product])[0])
+
+
+def spin_items(products):
+    """Products as JSON for the 3D bottle; images only if the files exist."""
+    items = []
+    for p in products:
+        d = catalog.spin_data(p)
+        # Files dropped into static/images/labels/<slug>.jpg|png and static/images/cutouts/<slug>.png
+        # are picked up automatically; the database columns win if they are set.
+        by_name = lambda folder, exts: next((u for u in (image_url(f"{folder}/{p['slug']}.{e}") for e in exts) if u), None)  # noqa: E731
+        d["label"] = image_url(p.get("label_image")) or by_name("labels", ("png", "jpg", "webp"))
+        d["cutout"] = (image_url(p.get("cutout_image")) or by_name("cutouts", ("png", "webp"))
+                       or image_url(p.get("image")))
+        d["price"] = inr_filter(p["price"])
+        d["mrp"] = inr_filter(p["mrp"]) if p.get("mrp") else None
+        d["url"] = url_for("product_detail", slug=p["slug"])
+        items.append(d)
+    return items
+
+
+@app.route("/spin")
+def spin_page():
+    """Full-screen 3D flavour spin: swipe or scroll left/right through the bottles."""
+    cats = [c for c in request.args.getlist("category") if c]
+    products = catalog.list_products(cats=cats, per_page=60)["items"]
+    if not products:
+        products = catalog.list_products(per_page=60)["items"]
+    items = spin_items(products)
+    start = next((i for i, d in enumerate(items) if d["slug"] == request.args.get("p")), 0)
+    return render_template("spin.html", items=items, start=start, categories=catalog.categories(), selected=cats)
 
 
 @app.route("/order/<int:product_id>")
@@ -1176,11 +1208,14 @@ def admin_products():
             price = Decimal(price) if price else None
         except InvalidOperation:
             price = None
+        color = (request.form.get("flavour_color") or "").strip()
+        color = color if re.fullmatch(r"#[0-9A-Fa-f]{6}", color) else None
         if pid and stock is not None and stock >= 0:
             conn = get_db()
             cur = conn.cursor()
-            cur.execute("UPDATE products SET stock=%s, price=COALESCE(%s, price), is_active=%s WHERE product_id=%s",
-                        (stock, price, 1 if request.form.get("is_active") else 0, pid))
+            cur.execute("""UPDATE products SET stock=%s, price=COALESCE(%s, price), is_active=%s,
+                           flavour_color=COALESCE(%s, flavour_color) WHERE product_id=%s""",
+                        (stock, price, 1 if request.form.get("is_active") else 0, color, pid))
             conn.commit()
             cur.close()
             conn.close()

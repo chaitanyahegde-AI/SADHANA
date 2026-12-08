@@ -88,6 +88,21 @@ Keep photos around 1600px wide and under 300 KB.
 
 **Fonts and icons** (Inter, Bootstrap Icons) and **Chart.js** are stored in `static/vendor/`, so the site works without any CDN.
 
+## 3D flavour spin
+
+* **/spin**: full-screen carousel. Each bottle is real 3D: drag to turn it; swipe, scroll sideways,
+  use the arrow keys or the arrows for the next flavour. Also on the home page, as a **3D** chip on every
+  product card, and as a **Photos | 3D** switch on each product page (`/product/<slug>#3d` opens it directly).
+* Photos it uses, found by the product's slug (see `docs/PHOTO_PROMPTS.md` for sizes and AI prompts):
+  `static/images/products/<slug>.jpg`, `static/images/cutouts/<slug>.png` (shown on phones without 3D),
+  `static/images/labels/<slug>.png` (flat label wrapped round the bottle; without it a label is drawn from the name).
+* Bottle colour: **Admin → Products**, the colour box. Default colours and tasting notes per category: `FLAVOURS` in `catalog.py`.
+  A product with "comb" in its name is shown as a jar.
+* The 3D code is `static/js/src/bottle3d.js` (three.js, MIT), bundled into `static/js/bottle3d.js`. It loads only when a 3D view is on screen.
+  After editing the source, rebuild with esbuild:
+  `npx esbuild static/js/src/bottle3d.js --bundle --minify --format=iife --target=es2019 --outfile=static/js/bottle3d.js`
+  (needs `npm install three esbuild` once).
+
 ## Before you launch
 
 1. Remove the demo customers, orders and reviews: `START_SADHANA.bat --remove-demo` (Mac/Linux: `./start.sh --remove-demo`).

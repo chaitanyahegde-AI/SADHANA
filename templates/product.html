@@ -6,7 +6,12 @@
   <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('home') }}">Home</a><span aria-hidden="true">/</span><a href="{{ url_for('products_page') }}">Shop</a>{% if product.category_slug %}<span aria-hidden="true">/</span><a href="{{ url_for('products_page', category=product.category_slug) }}">{{ product.category_name }}</a>{% endif %}</nav>
 </div>
 <div class="container pd">
-  <div data-gallery class="reveal from-left">
+  <div class="reveal from-left">
+    <div class="view-tabs" role="tablist" aria-label="How to view this product">
+      <button role="tab" id="t-photos" aria-controls="pv-photos" aria-selected="true"><i class="bi bi-images" aria-hidden="true"></i>Photos</button>
+      <button role="tab" id="t-3d" aria-controls="pv-3d" aria-selected="false" tabindex="-1"><i class="bi bi-box" aria-hidden="true"></i>3D view</button>
+    </div>
+  <div data-gallery role="tabpanel" id="pv-photos" aria-labelledby="t-photos">
     <div class="gallery-main">{% if product.images %}{{ ui.photo(product.images[0], product.name, eager=True) }}{% else %}{{ ui.photo(None, product.name) }}{% endif %}</div>
     {% if product.images|length > 1 %}
     <div class="thumbs">
@@ -15,6 +20,16 @@
       {% endif %}{% endfor %}
     </div>
     {% endif %}
+  </div>
+  <div role="tabpanel" id="pv-3d" aria-labelledby="t-3d" hidden>
+    <div class="bottle-view dark" style="--flavour:{{ product.flavour_color }}" data-bottle='{{ spin_item|tojson }}'>
+      <div class="spin-glow" aria-hidden="true"></div>
+      <div class="spin-canvas" data-spin-canvas></div>
+      <img class="spin-fallback" data-spin-fallback alt="" hidden>
+      <span class="bottle-notes">{{ product.flavour_notes }}</span>
+    </div>
+    <p class="small muted" style="margin-top:10px"><i class="bi bi-hand-index" aria-hidden="true"></i> Drag to turn the bottle. <a href="{{ url_for('spin_page', p=product.slug) }}">Spin through all flavours <i class="bi bi-arrow-right" aria-hidden="true"></i></a></p>
+  </div>
   </div>
   <div class="reveal from-right">
     {% if product.badge %}<span class="badge badge-brand" style="margin-bottom:10px">{{ product.badge }}</span>{% endif %}

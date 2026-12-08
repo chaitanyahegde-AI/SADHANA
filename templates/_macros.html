@@ -38,6 +38,7 @@
       {% set saved = p.product_id in wishlist_ids() %}
       <button type="submit" aria-pressed="{{ 'true' if saved else 'false' }}" aria-label="{{ 'Remove ' ~ p.name ~ ' from wishlist' if saved else 'Save ' ~ p.name ~ ' to wishlist' }}"><i class="bi {{ 'bi-heart-fill' if saved else 'bi-heart' }}" aria-hidden="true"></i></button>
     </form>
+    <a class="p-3d" href="{{ url_for('spin_page', p=p.slug) }}" aria-label="See {{ p.name }} in 3D"><i class="bi bi-box" aria-hidden="true"></i>3D</a>
   </div>
   <div class="p-body">
     {% if p.category_name %}<span class="p-cat">{{ p.category_name }}</span>{% endif %}

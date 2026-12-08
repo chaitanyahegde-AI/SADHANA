@@ -7,7 +7,8 @@
 <title>{% block title %}{{ store_name }}{% endblock %}</title>
 <meta name="description" content="{% block description %}Raw wild and hill honey from the Malnad forests of Karnataka, delivered across India.{% endblock %}">
 <meta name="theme-color" content="#140C04">
-<link rel="preload" href="{{ url_for('static', filename='vendor/fonts/inter-latin-wght-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{ url_for('static', filename='vendor/fonts/dm-sans-latin-wght.woff2') }}" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{ url_for('static', filename='vendor/fonts/playfair-display-latin-wght.woff2') }}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons.min.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/sadhana.css') }}">
 <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/favicon.png') }}">
@@ -24,6 +25,7 @@
       <a class="brand" href="{{ url_for('home') }}" aria-label="{{ store_name }}, home"><img class="brand-logo" src="{{ url_for('static', filename='images/logo.png') }}" alt="{{ store_name }}"></a>
       <div class="nav-links">
         <a href="{{ url_for('products_page') }}" {% if request.endpoint in ('products_page','product_detail') %}aria-current="page"{% endif %}>Shop</a>
+        <a href="{{ url_for('spin_page') }}" {% if request.endpoint == 'spin_page' %}aria-current="page"{% endif %}><i class="bi bi-box" aria-hidden="true"></i> 3D spin</a>
         <a href="{{ url_for('about') }}" {% if request.endpoint == 'about' %}aria-current="page"{% endif %}>Our story</a>
         <a href="{{ url_for('home') }}#how">How it works</a>
       </div>
@@ -45,6 +47,7 @@
         <input id="m-q" name="q" type="search" placeholder="Search products">
       </form>
       <a href="{{ url_for('products_page') }}">Shop</a>
+      <a href="{{ url_for('spin_page') }}">3D spin</a>
       <a href="{{ url_for('about') }}">Our story</a>
       <a href="{{ url_for('account_wishlist') }}">Wishlist</a>
       <a href="{{ url_for('dashboard') if logged_in else url_for('login') }}">{{ 'My account' if logged_in else 'Sign in' }}</a>
@@ -90,6 +93,7 @@
 </footer>
 {% endblock %}
 <script src="{{ url_for('static', filename='js/sadhana.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/spin.js') }}" data-bottle-src="{{ url_for('static', filename='js/bottle3d.js') }}" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -54,7 +54,9 @@
 </section>
 {% endif %}
 
-<section class="section" style="padding-top:0">
+{% if spin %}{% from "_spin.html" import flavour_spin with context %}{{ flavour_spin(spin, heading="Flavour spin") }}{% endif %}
+
+<section class="section">
   <div class="container">
     <div class="section-head reveal"><div><span class="eyebrow">Featured</span><h2>Loved by our customers</h2></div>
       <a class="btn btn-ghost" href="{{ url_for('products_page', sort='rating') }}">Top rated <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>

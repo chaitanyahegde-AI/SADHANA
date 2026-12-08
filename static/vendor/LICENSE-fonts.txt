@@ -1,0 +1,3 @@
+DM Sans, Playfair Display, Lora and Space Mono are licensed under the SIL Open Font License, Version 1.1.
+Copyright: the respective font authors (see fonts.google.com for each family).
+Full licence text: https://openfontlicense.org/open-font-license-official-text/
