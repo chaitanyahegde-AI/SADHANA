@@ -6,7 +6,7 @@ from decimal import Decimal
 
 try:
     from dotenv import load_dotenv
-    load_dotenv()
+    load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 except ImportError:  # python-dotenv is optional in production
     pass
 
@@ -20,6 +20,7 @@ SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "dev-only-change-me")
 # Public https URL of the site, used to build "Pay Now" / tracking links.
 PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "http://localhost:5000").rstrip("/")
 STORE_NAME = os.environ.get("STORE_NAME", "Sadhana Honey")
+PORT = int(os.environ.get("PORT", "5000"))
 
 ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "admin")
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")  # empty = admin login disabled

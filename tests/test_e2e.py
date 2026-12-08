@@ -27,6 +27,9 @@ os.environ["DB_PASSWORD"] = os.environ.get("TEST_DB_PASSWORD", os.environ.get("D
 os.environ.setdefault("DB_USER", "root")
 
 import config  # noqa: E402
+
+if config.DB_NAME in ("honey_business", ""):
+    raise SystemExit("Refusing to run tests on the real shop database")
 import migrate  # noqa: E402
 
 
@@ -475,3 +478,12 @@ def test_phase3_currency_display_and_legal_pages(app_client):
     for page in ("/privacy", "/terms", "/refund-policy", "/shipping-policy"):
         assert app_client.get(page).status_code == 200
     assert app_client.get("/admin/orders").status_code == 302
+
+
+def test_missing_owner_number_is_logged_not_silent(app_client, monkeypatch):
+    monkeypatch.setattr(config, "OWNER_NUMBER", "")
+    res, data = place(app_client)
+    assert res.status_code == 201
+    order = db_one("SELECT order_id FROM orders WHERE order_code=%s", (data["order_id"],))
+    row = db_one("SELECT * FROM whatsapp_messages WHERE order_id=%s AND template='new_order'", (order["order_id"],))
+    assert row["status"] == "error" and "OWNER_NUMBER" in row["error"]

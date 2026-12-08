@@ -104,7 +104,10 @@ def pick_lang(lang):
 def send_template(to, template, params, lang=None, button_param=None, order_id=None):
     lang = pick_lang(lang)
     if not to:
-        return {"ok": False, "wamid": None, "error": "no recipient number"}
+        err = "no recipient number (set OWNER_NUMBER in .env)"
+        log.warning("WhatsApp %s not sent: %s", template, err)
+        _log_message(order_id, "", template, lang, "error", error=err)
+        return {"ok": False, "wamid": None, "error": err}
 
     payload = build_template_payload(to, template, params, lang, button_param)
 
