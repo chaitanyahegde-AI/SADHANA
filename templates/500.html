@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Something went wrong | {{ store_name }}{% endblock %}
+{% block content %}
+<div class="container narrow section center">
+  <p class="eyebrow">Error 500</p>
+  <h1>Something went wrong on our side</h1>
+  <p class="lead">Please try again in a moment. Your cart and orders are safe.</p>
+  {% if hint and (is_admin or config.DEBUG or request.remote_addr in ('127.0.0.1', '::1')) %}<div class="alert alert-warn" style="text-align:left;margin-top:24px">{{ hint }}</div>{% endif %}
+  <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:24px"><a class="btn btn-primary" href="{{ url_for('home') }}">Go home</a></div>
+</div>
+{% endblock %}

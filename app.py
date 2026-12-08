@@ -1231,5 +1231,22 @@ def not_found(_e):
     return render_template("404.html"), 404
 
 
+@app.errorhandler(500)
+def server_error(e):
+    """Friendly error page. The full traceback is printed in the server window / host logs."""
+    original = getattr(e, "original_exception", None) or e
+    hint = None
+    errno = getattr(original, "errno", None)
+    if errno in (1146, 1054):  # table / column missing
+        hint = "The database is out of date. Close the store and start it again with START_SADHANA.bat (or run: python migrate.py)."
+    elif errno in (1045, 2003, 2005, 1049):  # bad password / can't connect / unknown database
+        hint = "The store cannot reach MySQL. Check that MySQL is running and that DB_HOST, DB_USER, DB_PASSWORD and DB_NAME in .env are right."
+    log.error("500 on %s: %r", request.path, original)
+    try:
+        return render_template("500.html", hint=hint), 500
+    except Exception:  # the page itself needs the database for the header (cart, categories)
+        return (f"<h1>Something went wrong</h1><p>{hint or 'See the server window for the error details.'}</p>", 500)
+
+
 if __name__ == "__main__":
     app.run(debug=os.environ.get("FLASK_DEBUG") == "1", port=config.PORT)
