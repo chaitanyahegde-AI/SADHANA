@@ -97,7 +97,7 @@ Keep photos around 1600px wide and under 300 KB.
 * Each product's page uses its photo (`static/images/products/...`, portrait 1200×1500 looks best) and its
   colour from **Admin → Products** (the colour box). Default colours and tasting notes per category: `FLAVOURS` in `catalog.py`.
 * Code: `templates/_book.html`, `static/js/book.js`, styles under "Product book" in `static/css/sadhana.css`.
-* Photos still needed: `docs/PHOTO_PROMPTS.md`.
+
 
 ## Before you launch
 
