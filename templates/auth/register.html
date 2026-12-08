@@ -1,0 +1,17 @@
+{% extends "auth/_split.html" %}
+{% block title %}Create account | {{ store_name }}{% endblock %}
+{% block form %}
+<h1 style="font-size:2rem">Create your account</h1>
+<p class="muted">Takes less than a minute.</p>
+{% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+<form method="post">{{ ui.csrf() }}
+  <div class="row"><div class="field"><label for="first_name">First name</label><input class="input" id="first_name" name="first_name" autocomplete="given-name" required value="{{ form.first_name }}"></div>
+    <div class="field"><label for="last_name">Last name</label><input class="input" id="last_name" name="last_name" autocomplete="family-name" required value="{{ form.last_name }}"></div></div>
+  <div class="field"><label for="email">Email</label><input class="input" id="email" name="email" type="email" autocomplete="email" required value="{{ form.email }}"></div>
+  <div class="field"><label for="username">Username</label><input class="input" id="username" name="username" autocomplete="username" required value="{{ form.username }}"></div>
+  <div class="field"><label for="password">Password</label><input class="input" id="password" name="password" type="password" minlength="8" autocomplete="new-password" required><span class="small muted">At least 8 characters.</span></div>
+  <button class="btn btn-primary btn-lg btn-block" type="submit">Create account</button>
+</form>
+{% if google_login %}<div class="divider">or</div><a class="btn btn-outline btn-block" href="{{ url_for('login_google') }}"><i class="bi bi-google" aria-hidden="true"></i>Continue with Google</a>{% endif %}
+<p class="center small" style="margin-top:24px">Already have an account? <a href="{{ url_for('login') }}">Sign in</a></p>
+{% endblock %}

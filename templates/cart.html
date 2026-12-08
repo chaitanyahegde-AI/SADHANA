@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Your cart | {{ store_name }}{% endblock %}
+{% block content %}
+<div class="container page-head"><h1 style="font-size:clamp(1.8rem,3vw,2.6rem)">Your cart</h1></div>
+<div class="container" style="padding-bottom:64px">
+{% if lines %}
+<div class="two-col">
+  <div class="card">
+    {% for ln in lines %}{% set p = ln.product %}
+    <div class="line-item">
+      <div class="thumb">{{ ui.photo(p.image, p.name) }}</div>
+      <div><a class="strong" style="color:var(--ink);font-weight:650" href="{{ url_for('product_detail', slug=p.slug) }}">{{ p.name }}</a>
+        <div class="small muted">{{ p.price|inr }} each{% if not p.in_stock %} &middot; <span class="oos">Out of stock</span>{% endif %}</div></div>
+      <div class="li-end" style="display:grid;gap:8px;justify-items:end">
+        <form method="post" action="{{ url_for('cart_update') }}" data-autosubmit>{{ ui.csrf() }}<input type="hidden" name="index" value="{{ ln.index }}">
+          <div class="qty" style="height:40px"><button type="button" data-step="-1" aria-label="Decrease quantity of {{ p.name }}"><i class="bi bi-dash" aria-hidden="true"></i></button><label class="sr-only" for="q{{ ln.index }}">Quantity</label><input id="q{{ ln.index }}" name="qty" type="number" min="1" max="50" value="{{ ln.qty }}"><button type="button" data-step="1" aria-label="Increase quantity of {{ p.name }}"><i class="bi bi-plus" aria-hidden="true"></i></button></div>
+          <noscript><button class="btn btn-sm btn-ghost">Update</button></noscript>
+        </form>
+        <b class="price" style="font-size:1rem">{{ ln.line_total|inr }}</b>
+        <a class="small muted" href="{{ url_for('remove_from_cart', index=ln.index) }}"><i class="bi bi-trash3" aria-hidden="true"></i> Remove</a>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <aside class="card card-pad sticky" aria-label="Order summary">
+    <h3>Order summary</h3>
+    <div class="sum-row"><span>Subtotal</span><span class="num">{{ total|inr }}</span></div>
+    <div class="sum-row"><span>Delivery</span><span class="num">{{ 'Free' if shipping == 0 else shipping|inr }}</span></div>
+    <div class="sum-row small muted"><span>GST (5%)</span><span>Added at checkout</span></div>
+    {% if to_free > 0 %}<p class="small" style="margin:12px 0 0">Add <b>{{ to_free|inr }}</b> more for free delivery.</p><div class="progress"><i style="width:{{ (total / free_shipping_above * 100)|round }}%"></i></div>
+    {% else %}<p class="small b-green badge" style="margin-top:12px"><i class="bi bi-check2" aria-hidden="true"></i>You get free delivery</p>{% endif %}
+    <div class="sum-row sum-total"><span>Estimated total</span><span class="num">{{ (total + shipping)|inr }}</span></div>
+    <a class="btn btn-primary btn-lg btn-block" href="{{ url_for('checkout_page') }}" style="margin-top:16px">Checkout <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+    <a class="btn btn-ghost btn-block" href="{{ url_for('products_page') }}" style="margin-top:8px">Continue shopping</a>
+  </aside>
+</div>
+{% else %}
+<div class="card empty"><i class="bi bi-bag" aria-hidden="true"></i><h2 style="margin-top:12px">Your cart is empty</h2><p class="muted">Pick a honey to get started.</p><a class="btn btn-primary" href="{{ url_for('products_page') }}">Shop honey</a></div>
+{% if suggestions %}<h2 style="margin-top:48px">Popular right now</h2><div class="grid grid-4">{% for p in suggestions %}{{ ui.product_card(p) }}{% endfor %}</div>{% endif %}
+{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,10 @@
+{% if orders %}
+<div class="card table-wrap"><table class="table">
+  <thead><tr><th scope="col">Order</th><th scope="col">Date</th><th scope="col">Items</th><th scope="col">Total</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+  <tbody>{% for o in orders %}
+  <tr><td class="strong">{{ o.order_code }}</td><td>{{ o.created_at|dt }}</td><td>{{ o.item_count }}</td><td class="num">{{ o.total|money(o.currency) }}</td><td>{{ ui.status_badge(o.order_status) }}</td>
+    <td style="white-space:nowrap">{% if o.order_status == 'pending_payment' %}<a class="btn btn-sm btn-primary" href="{{ url_for('pay_page', token=o.pay_token) }}">Pay</a> {% endif %}<a class="btn btn-sm btn-outline" href="{{ url_for('account_order_detail', code=o.order_code) }}">View</a></td></tr>
+  {% endfor %}</tbody></table></div>
+{% else %}
+<div class="card empty"><i class="bi bi-receipt" aria-hidden="true"></i><h3 style="margin-top:12px">No orders yet</h3><p class="muted">When you place an order it will show up here.</p><a class="btn btn-primary" href="{{ url_for('products_page') }}">Start shopping</a></div>
+{% endif %}

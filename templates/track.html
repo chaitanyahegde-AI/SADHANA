@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Track {{ order.order_code }} | {{ store_name }}{% endblock %}
+{% macro timeline(steps) %}
+<ol class="timeline">
+  {% for s in steps %}
+  <li class="{{ 'done' if s.done }} {{ 'current' if s.current }}" {% if s.current %}aria-current="step"{% endif %}>
+    <span class="tl-dot"><i class="bi {{ s.icon }}" aria-hidden="true"></i></span>
+    <b>{{ s.label }}</b>
+    <span class="small muted">{% if s.when %}{{ s.when|dt }}{% elif not s.done %}Pending{% endif %}{% if s.note %} &middot; {{ s.note }}{% endif %}</span>
+  </li>
+  {% endfor %}
+</ol>
+{% endmacro %}
+{% block content %}
+<div class="container narrow section">
+  <p class="eyebrow">Order tracking</p>
+  <h1 style="font-size:clamp(1.8rem,3vw,2.4rem)">Order {{ order.order_code }}</h1>
+  <p>{{ ui.status_badge(order.order_status) }}</p>
+  <div class="grid grid-2" style="margin-top:24px;align-items:start">
+    <div class="card card-pad">
+      {% if order.order_status == 'cancelled' %}<div class="alert alert-error">This order was cancelled.</div>{% endif %}
+      {{ timeline(steps) }}
+      {% if order.tracking_url %}<a class="btn btn-primary btn-block" href="{{ order.tracking_url }}" target="_blank" rel="noopener">Track with {{ order.courier or 'courier' }} <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>{% endif %}
+    </div>
+    <div class="card card-pad">
+      <h3>Items</h3>
+      {% for it in order['items'] %}<div class="sum-row"><span>{{ it.product_name }} &times; {{ it.quantity }}</span><span class="num">{{ fmt(it.price_per_unit * it.quantity) }}</span></div>{% endfor %}
+      <div class="sum-row sum-total"><span>Total</span><span class="num">{{ order.total_fmt }}</span></div>
+      <p class="small muted" style="margin:12px 0 0">{{ order.shipping_address }}</p>
+      {% if order.order_status == 'pending_payment' %}<a class="btn btn-primary btn-block" style="margin-top:16px" href="{{ url_for('pay_page', token=order.pay_token) }}">Pay now</a>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

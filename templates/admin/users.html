@@ -1,0 +1,12 @@
+{% extends "admin/_layout.html" %}
+{% block admin %}
+<div class="section-head" style="margin-bottom:16px"><h1 style="font-size:1.9rem;margin:0">Customers</h1><span class="badge badge-brand">{{ subscribers }} newsletter subscriber{{ '' if subscribers == 1 else 's' }}</span></div>
+<div class="card table-wrap"><table class="table">
+  <thead><tr><th scope="col">Customer</th><th scope="col">Contact</th><th scope="col">Type</th><th scope="col">WhatsApp</th><th scope="col">Orders</th><th scope="col">Spent</th><th scope="col">Joined</th></tr></thead>
+  <tbody>{% for u in users %}
+  <tr><td class="strong">{{ u.name or '-' }}</td><td class="small">{{ u.email or '' }}<br>{{ u.phone_e164 or u.phone or '' }}</td>
+    <td>{% if u.has_account %}<span class="badge b-blue">Account</span>{% else %}<span class="badge b-neutral">Guest</span>{% endif %}</td>
+    <td>{% if u.wa_opt_in %}<span class="badge b-green">Opted in</span>{% else %}<span class="badge b-neutral">No</span>{% endif %}</td>
+    <td class="num">{{ u.orders }}</td><td class="num">{{ u.spent|inr }}</td><td>{{ u.created_at|dt }}</td></tr>
+  {% else %}<tr><td colspan="7" class="muted">No customers yet.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

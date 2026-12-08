@@ -1,0 +1,18 @@
+<div class="admin-actions">
+{% if o.order_status == 'pending_payment' %}
+  <form method="post" action="{{ url_for('admin_mark_paid', order_id=o.order_id) }}" class="inline">{{ ui.csrf() }}
+    <label class="sr-only" for="m{{ o.order_id }}">Method</label><select class="select input-sm" id="m{{ o.order_id }}" name="method" style="width:auto"><option value="upi">UPI</option><option value="bank">Bank</option><option value="cash">Cash</option></select>
+    <label class="sr-only" for="r{{ o.order_id }}">Reference</label><input class="input input-sm" id="r{{ o.order_id }}" name="ref" placeholder="UTR / ref" value="{{ o.customer_payment_ref or '' }}">
+    <button class="btn btn-sm btn-primary">Mark paid</button></form>
+{% elif o.order_status == 'paid' %}
+  <form method="post" action="{{ url_for('admin_mark_shipped', order_id=o.order_id) }}" style="display:grid;gap:6px">{{ ui.csrf() }}
+    <label class="sr-only" for="c{{ o.order_id }}">Courier</label><input class="input input-sm" id="c{{ o.order_id }}" name="courier" placeholder="Courier">
+    <label class="sr-only" for="t{{ o.order_id }}">Tracking URL</label><input class="input input-sm" id="t{{ o.order_id }}" name="tracking_url" placeholder="Tracking link">
+    <button class="btn btn-sm btn-primary">Mark shipped</button></form>
+{% elif o.order_status == 'shipped' %}
+  <form method="post" action="{{ url_for('admin_mark_delivered', order_id=o.order_id) }}">{{ ui.csrf() }}<button class="btn btn-sm btn-primary">Mark delivered</button></form>
+{% endif %}
+{% if o.order_status in ('pending_payment', 'paid') %}
+  <form method="post" action="{{ url_for('admin_cancel', order_id=o.order_id) }}" onsubmit="return confirm('Cancel order {{ o.order_code }}? Stock will be restored.')">{{ ui.csrf() }}<button class="btn btn-sm btn-ghost">Cancel order</button></form>
+{% endif %}
+</div>

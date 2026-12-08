@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}{{ product.name }} | {{ store_name }}{% endblock %}
+{% block description %}{{ product.short_desc or product.name }}{% endblock %}
+{% block content %}
+<div class="container page-head" style="padding-bottom:16px">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('home') }}">Home</a><span aria-hidden="true">/</span><a href="{{ url_for('products_page') }}">Shop</a>{% if product.category_slug %}<span aria-hidden="true">/</span><a href="{{ url_for('products_page', category=product.category_slug) }}">{{ product.category_name }}</a>{% endif %}</nav>
+</div>
+<div class="container pd">
+  <div data-gallery class="reveal from-left">
+    <div class="gallery-main">{% if product.images %}{{ ui.photo(product.images[0], product.name, eager=True) }}{% else %}{{ ui.photo(None, product.name) }}{% endif %}</div>
+    {% if product.images|length > 1 %}
+    <div class="thumbs">
+      {% for img in product.images %}{% set u = image_url(img) %}{% if u %}
+      <button type="button" data-src="{{ u }}" aria-current="{{ 'true' if loop.first else 'false' }}" aria-label="Show photo {{ loop.index }}"><img src="{{ u }}" alt="" loading="lazy"></button>
+      {% endif %}{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  <div class="reveal from-right">
+    {% if product.badge %}<span class="badge badge-brand" style="margin-bottom:10px">{{ product.badge }}</span>{% endif %}
+    <h1>{{ product.name }}</h1>
+    <p>{{ ui.stars(product.avg_rating, product.review_count) }} {% if product.review_count %}<a class="small" href="#reviews">Read reviews</a>{% endif %}</p>
+    {{ ui.price(product) }}
+    <p class="small muted" style="margin-top:4px">Inclusive of all taxes. {% if product.price >= free_shipping_above %}Free delivery.{% else %}Free delivery above {{ free_shipping_above|inr }}.{% endif %}</p>
+    {% if product.short_desc %}<p class="lead" style="margin-top:16px">{{ product.short_desc }}</p>{% endif %}
+    {% if product.in_stock %}
+      {% if product.low_stock %}<p class="badge b-amber">Only {{ product.stock }} left</p>{% else %}<p class="badge b-green"><i class="bi bi-check2" aria-hidden="true"></i>In stock</p>{% endif %}
+      <form class="buy-row" method="post" action="{{ url_for('cart_add') }}">
+        {{ ui.csrf() }}<input type="hidden" name="product_id" value="{{ product.product_id }}">
+        <div class="qty"><button type="button" data-step="-1" aria-label="Decrease quantity"><i class="bi bi-dash" aria-hidden="true"></i></button><label class="sr-only" for="qty">Quantity</label><input id="qty" name="qty" type="number" value="1" min="1" max="{{ [product.stock, 50]|min }}"><button type="button" data-step="1" aria-label="Increase quantity"><i class="bi bi-plus" aria-hidden="true"></i></button></div>
+        <button class="btn btn-outline btn-lg" type="submit"><i class="bi bi-bag-plus" aria-hidden="true"></i>Add to cart</button>
+        <button class="btn btn-primary btn-lg" type="submit" name="buy_now" value="1">Buy now</button>
+      </form>
+    {% else %}
+      <p class="badge b-red">Out of stock</p><p class="muted">This batch has sold out. Save it to your wishlist and check back soon.</p>
+    {% endif %}
+    <form method="post" action="{{ url_for('wishlist_toggle', product_id=product.product_id) }}" style="margin-bottom:20px">{{ ui.csrf() }}
+      {% set saved = product.product_id in wishlist_ids() %}
+      <button class="btn btn-ghost btn-sm" type="submit" aria-pressed="{{ 'true' if saved else 'false' }}"><i class="bi {{ 'bi-heart-fill' if saved else 'bi-heart' }}" aria-hidden="true"></i>{{ 'Saved to wishlist' if saved else 'Save to wishlist' }}</button>
+    </form>
+    <div class="card card-pad">
+      <b style="color:var(--ink)"><i class="bi bi-truck" aria-hidden="true"></i> Check delivery date</b>
+      <form class="pin-check" data-pincode style="margin-top:10px">
+        <label class="sr-only" for="pin">PIN code</label>
+        <input class="input" id="pin" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="Enter PIN code" required>
+        <button class="btn btn-outline" type="submit">Check</button>
+      </form>
+      <p class="small muted" data-pincode-out aria-live="polite" style="margin:8px 0 0"></p>
+    </div>
+    <div class="facts">
+      <div class="fact"><i class="bi bi-droplet-half" aria-hidden="true"></i>Raw, never heated</div>
+      <div class="fact"><i class="bi bi-whatsapp" aria-hidden="true"></i>Updates on WhatsApp</div>
+      <div class="fact"><i class="bi bi-shield-check" aria-hidden="true"></i>Leak-proof packing</div>
+    </div>
+  </div>
+</div>
+
+<section class="section">
+  <div class="container">
+    <div class="tabs" role="tablist" aria-label="Product information">
+      <button role="tab" id="t-desc" aria-controls="p-desc" aria-selected="true">Description</button>
+      <button role="tab" id="t-det" aria-controls="p-det" aria-selected="false" tabindex="-1">Details</button>
+      <button role="tab" id="t-ship" aria-controls="p-ship" aria-selected="false" tabindex="-1">Shipping and returns</button>
+    </div>
+    <div role="tabpanel" id="p-desc" aria-labelledby="t-desc" class="prose"><p>{{ product.description or product.short_desc }}</p></div>
+    <div role="tabpanel" id="p-det" aria-labelledby="t-det" hidden>
+      {% if product.details_list %}<dl class="dl">{% for k, v in product.details_list %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>{% else %}<p class="muted">Details coming soon.</p>{% endif %}
+    </div>
+    <div role="tabpanel" id="p-ship" aria-labelledby="t-ship" hidden class="prose">
+      <p>Orders are packed within 48 hours of payment. Standard delivery takes 3 to 6 days across India and is free above {{ free_shipping_above|inr }}. Express delivery (1 to 3 days) is available at checkout.</p>
+      <p>If a bottle arrives damaged or leaking, send us a photo on WhatsApp within 48 hours and we will replace it. <a href="{{ url_for('legal', page='refund-policy') }}">Full refund policy</a>.</p>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="reviews" style="padding-top:0">
+  <div class="container">
+    <h2>Customer reviews</h2>
+    <div class="rating-summary card card-pad" style="margin-bottom:24px">
+      <div class="center"><span class="stat-num">{{ '%.1f'|format(product.avg_rating) }}</span>{{ ui.stars(product.avg_rating) }}<p class="small muted" style="margin:4px 0 0">{{ product.review_count }} review{{ '' if product.review_count == 1 else 's' }}</p></div>
+      <div>{% for star in (5,4,3,2,1) %}{% set n = product.rating_dist[star] %}
+        <div style="display:grid;grid-template-columns:44px 1fr 32px;gap:10px;align-items:center;font-size:.85rem"><span>{{ star }} <i class="bi bi-star-fill" style="color:#D97706" aria-hidden="true"></i></span><div class="bar"><i style="width:{{ (n / product.review_count * 100) if product.review_count else 0 }}%"></i></div><span class="muted">{{ n }}</span></div>
+      {% endfor %}</div>
+    </div>
+    <div class="grid" style="grid-template-columns:1.3fr 1fr;gap:32px">
+      <div>
+        {% for r in product.reviews %}
+        <div class="review">{{ ui.stars(r.rating) }}<p style="margin:6px 0">{{ r.comment }}</p><span class="small muted">{{ r.name }} &middot; {{ r.review_date|dt }}</span></div>
+        {% else %}<p class="muted">No reviews yet. Be the first to share how you liked it.</p>{% endfor %}
+      </div>
+      <div class="card card-pad" style="align-self:start">
+        <h3>Write a review</h3>
+        {% if logged_in %}
+        <form method="post" action="{{ url_for('add_review') }}">
+          {{ ui.csrf() }}<input type="hidden" name="product_id" value="{{ product.product_id }}">
+          <fieldset style="border:0;padding:0;margin:0 0 12px"><legend class="label">Your rating</legend>
+            <div class="star-input">{% for i in (5,4,3,2,1) %}<input type="radio" id="star{{ i }}" name="rating" value="{{ i }}" required><label for="star{{ i }}" aria-label="{{ i }} star{{ 's' if i > 1 }}"><i class="bi bi-star-fill" aria-hidden="true"></i></label>{% endfor %}</div>
+          </fieldset>
+          <div class="field"><label for="comment">Your review</label><textarea class="input" id="comment" name="comment" maxlength="2000" placeholder="How did you use it? How did it taste?"></textarea></div>
+          <button class="btn btn-primary" type="submit">Post review</button>
+        </form>
+        {% else %}<p class="muted">Sign in to write a review.</p><a class="btn btn-outline" href="{{ url_for('login', next=request.path) }}">Sign in</a>{% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+
+{% if similar %}
+<section class="section" style="padding-top:0">
+  <div class="container">
+    <div class="section-head"><h2>You may also like</h2></div>
+    <div class="grid grid-4 stagger">{% for p in similar %}<div class="reveal">{{ ui.product_card(p) }}</div>{% endfor %}</div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

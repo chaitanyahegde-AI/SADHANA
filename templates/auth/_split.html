@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block footer %}{% endblock %}
+{% block content %}
+<div class="auth">
+  <div class="auth-media">{{ ui.photo('login.jpg', '') }}
+    <div><span class="eyebrow" style="color:#fff">{{ store_name }}</span><h2>Raw honey from the hills of Malnad, delivered to your door.</h2><p style="color:rgba(255,255,255,.8)">Track orders, save addresses and keep a wishlist.</p></div>
+  </div>
+  <div class="auth-form"><div style="width:100%;max-width:420px">{% block form %}{% endblock %}</div></div>
+</div>
+{% endblock %}

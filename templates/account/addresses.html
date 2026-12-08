@@ -1,0 +1,31 @@
+{% extends "account/_layout.html" %}
+{% block title %}Addresses | {{ store_name }}{% endblock %}
+{% block account %}
+<h1 style="font-size:1.9rem">Saved addresses</h1>
+<div class="grid grid-2" style="align-items:start">
+  <div style="display:grid;gap:16px">
+    {% for a in addresses %}
+    <div class="card card-pad">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="color:var(--ink)">{{ a.label or 'Address' }}</b>{% if a.is_default %}<span class="badge badge-brand">Default</span>{% endif %}</div>
+      <p style="margin:8px 0" class="small">{{ a.name }}<br>{{ a.line1 }}<br>{{ a.city }}{% if a.state %}, {{ a.state }}{% endif %} {{ a.postal_code }}<br>{{ a.phone_e164 }}</p>
+      <div style="display:flex;gap:8px">
+        {% if not a.is_default %}<form method="post" action="{{ url_for('account_address_action', address_id=a.address_id, action='default') }}">{{ ui.csrf() }}<button class="btn btn-sm btn-outline">Make default</button></form>{% endif %}
+        <form method="post" action="{{ url_for('account_address_action', address_id=a.address_id, action='delete') }}">{{ ui.csrf() }}<button class="btn btn-sm btn-ghost"><i class="bi bi-trash3" aria-hidden="true"></i>Delete</button></form>
+      </div>
+    </div>
+    {% else %}<div class="card empty"><i class="bi bi-geo-alt" aria-hidden="true"></i><p class="muted">No saved addresses yet. Addresses you use at checkout are saved here too.</p></div>{% endfor %}
+  </div>
+  <form class="card card-pad" method="post">{{ ui.csrf() }}
+    <h3>Add an address</h3>
+    {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+    <div class="row"><div class="field"><label for="label">Label</label><input class="input" id="label" name="label" placeholder="Home" value="{{ form.label }}"></div>
+      <div class="field"><label for="a-name">Full name</label><input class="input" id="a-name" name="name" required value="{{ form.name }}"></div></div>
+    <div class="field"><label for="a-phone">Phone</label><div class="phone-group"><label class="sr-only" for="a-dial">Country code</label><select class="select" id="a-dial" name="dial_code"><option value="+91">IN +91</option><option value="+971">AE +971</option><option value="+1">US +1</option><option value="+44">GB +44</option></select><input class="input" id="a-phone" name="phone" type="tel" required value="{{ form.phone }}"></div></div>
+    <div class="field"><label for="line1">House, street and area</label><input class="input" id="line1" name="line1" required value="{{ form.line1 }}"></div>
+    <div class="row-3"><div class="field"><label for="a-city">City</label><input class="input" id="a-city" name="city" required value="{{ form.city }}"></div>
+      <div class="field"><label for="a-state">State</label><input class="input" id="a-state" name="state" value="{{ form.state }}"></div>
+      <div class="field"><label for="a-pin">PIN code</label><input class="input" id="a-pin" name="postal_code" required value="{{ form.postal_code }}"></div></div>
+    <button class="btn btn-primary" type="submit">Save address</button>
+  </form>
+</div>
+{% endblock %}

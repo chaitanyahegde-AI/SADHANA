@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}{{ store_name }}: raw honey from the Malnad forests{% endblock %}
+{% block content %}
+{% set H = content.HERO %}
+<section class="dark hero hero-seq">
+  {{ ui.glows() }}
+  <div class="container hero-grid">
+    <div>
+      <span class="eyebrow fade-up"><i class="bi bi-hexagon-half" aria-hidden="true"></i>{{ H.eyebrow }}</span>
+      <h1 class="words">{{ H.title_before }} <span class="grad-text">{{ H.title_gradient }}</span>{{ (' ' ~ H.title_after) if H.title_after }}</h1>
+      <p class="lead fade-up">{{ H.text }}</p>
+      <form class="hero-search fade-up" action="{{ url_for('products_page') }}" role="search">
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <label class="sr-only" for="hero-q">Search products</label>
+        <input id="hero-q" name="q" type="search" placeholder="Search wild honey, kokum, gift packs">
+        <button class="btn btn-white btn-sm" type="submit">Search</button>
+      </form>
+      <div class="hero-actions fade-up">
+        <a class="btn btn-white btn-lg" href="{{ url_for('products_page') }}">Shop all honey <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+        <a class="btn btn-glass btn-lg" href="{{ url_for('about') }}">Our story</a>
+      </div>
+    </div>
+    <div class="hero-media">
+      <div class="frame frame-main kenburns">{{ ui.photo('hero.jpg', 'Sadhana honey bottles on a rock beside a forest stream', eager=True) }}</div>
+      <div class="frame frame-tilt">{{ ui.photo('hero-2.jpg', 'Five Sadhana bottles on a tree stump') }}</div>
+      {{ ui.chips(H.chips) }}
+    </div>
+  </div>
+</section>
+
+<div class="container stats-wrap">
+  <div class="stats reveal">
+    {% for s in stats %}
+    <div class="stat"><span class="stat-num" data-count="{{ s.value }}" data-decimals="{{ s.decimals or 0 }}" data-suffix="{{ s.suffix }}">0</span><span class="stat-label">{{ s.label }}</span></div>
+    {% endfor %}
+  </div>
+</div>
+
+{% if categories %}
+<section class="section">
+  <div class="container">
+    <div class="section-head reveal"><div><span class="eyebrow">Shop by category</span><h2>Find your honey</h2></div>
+      <a class="btn btn-outline" href="{{ url_for('products_page') }}">View all products</a></div>
+    <div class="grid grid-4 stagger">
+      {% for c in categories %}
+      <a class="cat-tile reveal" href="{{ url_for('products_page', category=c.slug) }}">
+        {{ ui.photo(c.image, '') }}
+        <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
+        <div class="cat-body"><h3>{{ c.name }}</h3><p>{{ c.product_count }} product{{ '' if c.product_count == 1 else 's' }}{% if c.description %} &middot; {{ c.description }}{% endif %}</p></div>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<section class="section" style="padding-top:0">
+  <div class="container">
+    <div class="section-head reveal"><div><span class="eyebrow">Featured</span><h2>Loved by our customers</h2></div>
+      <a class="btn btn-ghost" href="{{ url_for('products_page', sort='rating') }}">Top rated <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>
+    <div class="grid grid-4 stagger">
+      {% for p in featured %}<div class="reveal">{{ ui.product_card(p) }}</div>{% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section-sm">
+  <div class="container offers stagger">
+    {% for icon, bold, line in content.OFFERS %}
+    <div class="offer reveal {{ 'from-left' if loop.first else ('from-right' if loop.last else '') }}"><i class="bi {{ icon }}" aria-hidden="true"></i><div><b>{{ bold }}</b><span>{{ line }}</span></div></div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="section" id="how">
+  <div class="container">
+    <div class="center reveal" style="margin-bottom:48px"><span class="eyebrow">How it works</span><h2>From our hives to your home in three steps</h2></div>
+    <div class="steps">
+      <div class="steps-line" aria-hidden="true"><i></i></div>
+      {% for icon, title, text in content.HOW_IT_WORKS %}
+      <div class="step reveal"><div class="step-dot"><i class="bi {{ icon }}" aria-hidden="true"></i></div><div><h3>{{ loop.index }}. {{ title }}</h3><p>{{ text }}</p></div></div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+{% set B = content.BAND %}
+<section class="band">
+  {{ ui.photo('band.jpg', '') }}
+  <div class="container band-grid">
+    <p class="band-text reveal from-left">{{ B.text_before }} <span class="grad-text">{{ B.text_gradient }}</span></p>
+    <figure class="portrait reveal from-right" style="margin:0">
+      <div style="display:flex;gap:14px;align-items:center">
+        {% set av = image_url('portrait.jpg') %}
+        {% if av %}<img class="avatar-lg" src="{{ av }}" alt="{{ B.portrait_name }}" loading="lazy">{% else %}<span class="avatar" style="width:64px;height:64px;font-size:1.2rem" aria-hidden="true"><i class="bi bi-people"></i></span>{% endif %}
+        <figcaption><b style="color:var(--ink);display:block">{{ B.portrait_name }}</b><span class="muted small">{{ B.portrait_role }}</span></figcaption>
+      </div>
+      <blockquote>{{ B.portrait_quote }}</blockquote>
+    </figure>
+  </div>
+</section>
+
+{% if testimonials %}
+<section class="section">
+  <div class="container">
+    <div class="section-head reveal"><div><span class="eyebrow">Reviews</span><h2>What families say</h2></div></div>
+    <div class="grid grid-3 stagger">
+      {% for t in testimonials[:3] %}
+      <figure class="card quote-card reveal" style="margin:0">
+        {{ ui.stars(t.rating) }}
+        <blockquote style="margin:0"><p>{{ t.comment }}</p></blockquote>
+        <figcaption class="who"><span class="avatar" aria-hidden="true">{{ t.name.split()|map('first')|join('')|upper }}</span><div><b>{{ t.name }}</b><span>{{ t.product_name }}{% if t.city %} &middot; {{ t.city }}{% endif %}</span></div></figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<section class="section-sm" id="newsletter">
+  <div class="container">
+    <div class="dark cta reveal">
+      {{ ui.glows() }}
+      <span class="eyebrow">New harvests</span>
+      <h2>Be the first to know when a <span class="grad-text">new batch</span> is bottled</h2>
+      <p class="lead" style="margin:0 auto">One short email per harvest. No spam, unsubscribe anytime.</p>
+      <form method="post" action="{{ url_for('newsletter') }}">
+        {{ ui.csrf() }}
+        <label class="sr-only" for="nl-email">Email address</label>
+        <input id="nl-email" type="email" name="email" required placeholder="you@example.com" autocomplete="email">
+        <button class="btn btn-white btn-lg" type="submit">Subscribe</button>
+      </form>
+    </div>
+  </div>
+</section>
+{% endblock %}

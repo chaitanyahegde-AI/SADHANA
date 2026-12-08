@@ -1,0 +1,15 @@
+{% extends "account/_layout.html" %}
+{% block title %}Profile | {{ store_name }}{% endblock %}
+{% block account %}
+<h1 style="font-size:1.9rem">Profile</h1>
+<form class="card card-pad" method="post" style="max-width:640px">{{ ui.csrf() }}
+  {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+  <div class="field"><label for="p-name">Full name</label><input class="input" id="p-name" name="name" autocomplete="name" value="{{ customer.name or '' }}"></div>
+  <div class="field"><label for="p-email">Email</label><input class="input" id="p-email" value="{{ customer.email or '' }}" disabled><span class="small muted">Contact us to change your email.</span></div>
+  <div class="field"><label for="p-phone">WhatsApp number</label><div class="phone-group"><label class="sr-only" for="p-dial">Country code</label><select class="select" id="p-dial" name="dial_code"><option value="+91">IN +91</option><option value="+971">AE +971</option><option value="+1">US +1</option><option value="+44">GB +44</option></select><input class="input" id="p-phone" name="phone" type="tel" value="{{ (customer.phone_e164 or '')|replace('+91','') }}"></div></div>
+  <h3 style="margin-top:24px">Change password</h3>
+  <div class="row"><div class="field"><label for="cur-pw">Current password</label><input class="input" id="cur-pw" name="current_password" type="password" autocomplete="current-password"></div>
+    <div class="field"><label for="new-pw">New password</label><input class="input" id="new-pw" name="new_password" type="password" minlength="8" autocomplete="new-password"></div></div>
+  <button class="btn btn-primary" type="submit">Save changes</button>
+</form>
+{% endblock %}

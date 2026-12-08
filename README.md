@@ -27,9 +27,13 @@ No Razorpay anywhere.
 | `schema.sql` | Full MySQL schema (fresh install) |
 | `migrate.py` | Upgrades your existing `honey_business` DB in place (adds columns/tables, never drops) |
 | `update_rates.py` | Daily exchange-rate refresh |
-| `templates/checkout.html`, `static/checkout.js` | Checkout form; JS POSTs JSON to `/checkout` and shows the order ID |
-| `templates/pay.html` | The page behind the WhatsApp "Pay Now" button |
-| `templates/admin_orders.html` | Admin: filter orders, mark paid / shipped, see WhatsApp delivery status |
+| `catalog.py` | Product listing queries: filters, sort, pagination, reviews, PIN-code delivery estimate |
+| `content.py` | **The words and numbers on the Home and About pages**: edit this file to change them |
+| `seed_demo.py` | Demo products, reviews and orders for an empty shop (`--remove-demo` deletes the demo customers) |
+| `static/css/sadhana.css` | The one stylesheet: colours, fonts and every reusable class |
+| `static/js/sadhana.js` | The one animation file: count-up, word pop-in, scroll reveal, steps line, reading bar, tabs, gallery |
+| `static/js/checkout.js`, `static/js/admin-charts.js` | Checkout (live quote, places the order) and the admin charts |
+| `templates/` | Every page: `home`, `products`, `product`, `cart`, `checkout`, `order_success`, `pay`, `track`, `about`, `account/*`, `auth/*`, `admin/*`, `legal/*` |
 | `docs/WHATSAPP_SETUP.md` | Meta setup step by step + **exact template texts** (EN, HI, AR) |
 | `docs/GLOBALIZATION.md` | Hosting, export paperwork, payments, shipping, tax, legal: step by step |
 | `START_SADHANA.bat`, `setup_sadhana.py` | One-click setup + start |
@@ -44,7 +48,7 @@ You need **Python 3.11+** (tick "Add python.exe to PATH" when installing) and **
    * creates `.venv` and installs the packages,
    * writes `.env` (secret key, admin password and webhook token are generated),
    * creates the `honey_business` database and all tables (or upgrades your existing one; it never deletes data),
-   * adds 4 sample products if the products table is empty,
+   * if the products table is empty, adds demo products, reviews and orders so every page looks alive,
    * runs the full test suite on a separate `sadhana_test` database,
    * starts the store and opens http://localhost:5000/products in your browser.
 3. The window shows the **admin login** (`admin` / generated password, also saved in `.env`).
@@ -65,6 +69,30 @@ To go live, open `.env` in Notepad, fill these lines, then run `START_SADHANA.ba
 
 Forgot the MySQL password you typed, or it changed? Edit `DB_PASSWORD` in `.env`, or delete `.env` and run the batch file again.
 
+## Change the look
+
+**Brand colour.** Open `static/css/sadhana.css`. The first block (`:root { ... }`) holds every colour.
+Change `--primary` (buttons, links) and `--primary-hover` (a slightly darker shade of it), and the page follows.
+`--accent` is the pale tint behind selected items; `--dark` is the background of the dark sections;
+`--glow-1`, `--glow-2` and `--glow-3` are the soft drifting lights in the hero. Reload the page (Ctrl+F5).
+
+**Words.** Edit `content.py` (hero headline, chips, steps, offers, About page letter and numbers), then restart.
+
+**Photos.** Put JPG files with these names in `static/images/` (a missing photo shows a neutral box):
+`hero.jpg` and `hero-2.jpg` (home hero, main and tilted), `band.jpg` (photo band), `about-hero.jpg` (About page; falls back to `band.jpg`),
+`account.jpg`, `login.jpg`, and `category-<slug>.jpg` for each category (for example `category-wild-honey.jpg`).
+Product photos go in `static/images/products/`; set the file name in the product's `image` column.
+Keep photos around 1600px wide and under 300 KB.
+
+**Fonts and icons** (Inter, Bootstrap Icons) and **Chart.js** are stored in `static/vendor/`, so the site works without any CDN.
+
+## Before you launch
+
+1. Remove the demo customers, orders and reviews: `START_SADHANA.bat --remove-demo` (Mac/Linux: `./start.sh --remove-demo`).
+   Then edit or hide the demo products in **Admin > Products**.
+2. Check the text in `content.py` and the four policy pages in `templates/legal/`.
+3. Change `ADMIN_PASSWORD` in `.env` if you have shared it, and never commit `.env`.
+
 ## Tests
 
 `TEST_SADHANA.bat` (or `./start.sh --test --no-run`). They run against `sadhana_test` and never touch `honey_business`.
@@ -73,7 +101,8 @@ when WhatsApp returns 500 or is unreachable, validation, rate limiting, the cust
 with the Pay Now button, the UPI pay page, admin mark-paid (login, CSRF, no double receipts),
 shipped + tracking, the Stripe webhook (bad signature, wrong amount, retries), the PayPal
 create/capture flow, the WhatsApp webhook (verify handshake, signature, status ordering, STOP
-opt-out), per-country quotes, international on/off, and template language + fallback.
+opt-out), per-country quotes, international on/off, template language + fallback, and a smoke test
+that opens every store, account and admin page.
 
 ## API: `POST /checkout`
 
@@ -83,10 +112,10 @@ opt-out), per-country quotes, international on/off, and template language + fall
                "address": "12 MG Road", "city": "Bengaluru", "state": "Karnataka",
                "postal_code": "560038", "country": "IN", "wa_consent": true, "lang": "en"},
   "items": [{"product_id": 1, "qty": 2}],
-  "currency": "INR"
+  "delivery": "standard"
 }
 ```
-→ `201 {"ok": true, "order_id": "SAD1042", "total": "₹1,197.90", "pay_url": "https://…/pay/<token>", "whatsapp_sent": true}`
+→ `201 {"ok": true, "order_id": "SAD1042", "total": "₹1,197.90", "pay_url": "https://…/pay/<token>", "success_url": "/order-success/<token>", "whatsapp_sent": true}`
 or `400 {"ok": false, "error": "Please enter a valid phone number."}`
 
 Any `total`/`price` the browser sends is ignored.

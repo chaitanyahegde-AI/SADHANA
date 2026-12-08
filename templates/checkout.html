@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Checkout | {{ store_name }}{% endblock %}
+{% block content %}
+<div class="container page-head">
+  <div class="checkout-steps" aria-label="Checkout progress"><span><span class="n">1</span>Cart</span><i class="bi bi-chevron-right" aria-hidden="true"></i><span class="on" aria-current="step"><span class="n">2</span>Address and delivery</span><i class="bi bi-chevron-right" aria-hidden="true"></i><span><span class="n">3</span>Payment</span></div>
+  <h1 style="font-size:clamp(1.8rem,3vw,2.6rem)">Checkout</h1>
+</div>
+<div class="container" style="padding-bottom:64px">
+<form id="checkout-form" class="two-col" novalidate data-cart='{{ cart_json|tojson }}'>
+  <div>
+    <div id="checkout-error" class="alert alert-error hidden" role="alert"></div>
+    <section class="card card-pad" aria-labelledby="h-addr">
+      <h2 id="h-addr" style="font-size:1.25rem">Delivery address</h2>
+      <div class="field"><label for="name">Full name</label><input class="input" id="name" name="name" autocomplete="name" required minlength="2" maxlength="100" value="{{ prefill.name }}"></div>
+      <div class="row">
+        <div class="field"><label for="phone">WhatsApp number</label>
+          <div class="phone-group">
+            <label class="sr-only" for="dial_code">Country code</label>
+            <select class="select" id="dial_code" name="dial_code">{% for code, cname, dial in countries %}<option value="{{ dial }}" data-country="{{ code }}" {% if code == prefill.country %}selected{% endif %}>{{ code }} {{ dial }}</option>{% endfor %}</select>
+            <input class="input" id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" required placeholder="98765 43210" value="{{ prefill.phone|replace('+91','') }}">
+          </div></div>
+        <div class="field"><label for="email">Email <span class="muted">(optional)</span></label><input class="input" id="email" name="email" type="email" autocomplete="email" value="{{ prefill.email }}"></div>
+      </div>
+      <div class="field"><label for="address">House, street and area</label><textarea class="input" id="address" name="address" autocomplete="street-address" required minlength="5" maxlength="500" style="min-height:84px">{{ prefill.address }}</textarea></div>
+      <div class="row-3">
+        <div class="field"><label for="city">City</label><input class="input" id="city" name="city" autocomplete="address-level2" required value="{{ prefill.city }}"></div>
+        <div class="field"><label for="state">State</label><input class="input" id="state" name="state" autocomplete="address-level1" value="{{ prefill.state }}"></div>
+        <div class="field"><label for="postal_code">PIN code</label><input class="input" id="postal_code" name="postal_code" autocomplete="postal-code" required value="{{ prefill.postal_code }}"></div>
+      </div>
+      <div class="field"><label for="country">Country</label><select class="select" id="country" name="country">{% for code, cname, dial in countries %}<option value="{{ code }}" data-dial="{{ dial }}" {% if code == prefill.country %}selected{% endif %}>{{ cname }}</option>{% endfor %}</select></div>
+    </section>
+
+    <section class="card card-pad" style="margin-top:24px" aria-labelledby="h-del">
+      <h2 id="h-del" style="font-size:1.25rem">Delivery option</h2>
+      <div style="display:grid;gap:12px">
+        {% for key, (label, days) in delivery_options.items() %}
+        <label class="radio-card"><input type="radio" name="delivery" value="{{ key }}" {% if loop.first %}checked{% endif %}>
+          <span><b>{{ label }}</b><span class="muted">{{ days }} working days{% if key == 'standard' %} &middot; free above {{ free_shipping_above|inr }}{% endif %}</span></span>
+          <span class="end">{{ (standard_fee if key == 'standard' else express_fee)|inr }}</span></label>
+        {% endfor %}
+      </div>
+    </section>
+
+    <label class="consent" style="margin-top:24px"><input type="checkbox" id="wa_consent" name="wa_consent">
+      <span><b style="color:var(--ink)"><i class="bi bi-whatsapp" aria-hidden="true"></i> I agree to receive order updates on WhatsApp</b><br><span class="small">Your order confirmation, payment link and tracking, sent by {{ store_name }}. Reply STOP any time to opt out.</span></span></label>
+  </div>
+
+  <aside class="card card-pad sticky" aria-label="Order summary">
+    <h3>Order summary</h3>
+    {% for ln in lines %}
+    <div style="display:flex;gap:12px;align-items:center;padding:8px 0">
+      <div class="thumb thumb-sm">{{ ui.photo(ln.product.image, ln.product.name) }}</div>
+      <div style="flex:1;min-width:0"><b style="color:var(--ink);font-size:.92rem;display:block">{{ ln.product.name }}</b><span class="small muted">Qty {{ ln.qty }}</span></div>
+      <span class="num">{{ ln.line_total|inr }}</span>
+    </div>
+    {% endfor %}
+    <div id="quote" aria-live="polite" style="margin-top:8px">
+      <div class="sum-row"><span>Subtotal</span><span class="num" data-q="subtotal">…</span></div>
+      <div class="sum-row"><span>Delivery</span><span class="num" data-q="shipping">…</span></div>
+      <div class="sum-row"><span>Tax</span><span class="num" data-q="tax">…</span></div>
+      <div class="sum-row sum-total"><span>Total</span><span class="num" data-q="total">…</span></div>
+      <p class="small muted" data-q="eta" style="margin:6px 0 0"></p>
+    </div>
+    <button class="btn btn-primary btn-lg btn-block" id="place-order" type="submit" style="margin-top:16px">Place order <i class="bi bi-arrow-right" aria-hidden="true"></i></button>
+    <p class="small muted center" style="margin:12px 0 0"><i class="bi bi-lock" aria-hidden="true"></i> You pay on the next step by UPI{% if countries|length > 1 %} or card{% endif %}.</p>
+  </aside>
+</form>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/checkout.js') }}" defer></script>{% endblock %}

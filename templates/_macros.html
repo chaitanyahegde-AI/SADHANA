@@ -1,0 +1,87 @@
+{# Reusable pieces. Import with: {% import "_macros.html" as ui %} #}
+
+{% macro photo(path, alt, cls="", eager=False) -%}
+{%- set url = image_url(path) -%}
+{%- if url -%}<img src="{{ url }}" alt="{{ alt }}" class="{{ cls }}" {% if not eager %}loading="lazy" {% endif %}decoding="async">
+{%- else -%}<div class="ph {{ cls }}" role="img" aria-label="{{ alt }}"><div><i class="bi bi-image" aria-hidden="true"></i>Photo coming soon</div></div>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro glows() -%}
+<div class="glows" aria-hidden="true"><span class="glow g1"></span><span class="glow g2"></span><span class="glow g3"></span></div>
+<div class="grid-bg" aria-hidden="true"></div>
+{%- endmacro %}
+
+{% macro stars(rating, count=None) -%}
+<span class="stars" aria-label="Rated {{ '%.1f'|format(rating) }} out of 5">
+{%- for i in range(1, 6) -%}
+<i class="bi {{ 'bi-star-fill' if rating >= i - 0.25 else ('bi-star-half' if rating >= i - 0.75 else 'bi-star') }}" aria-hidden="true"></i>
+{%- endfor -%}
+{% if count is not none %}<span class="cnt">{{ '%.1f'|format(rating) if count else '' }}{% if count %} ({{ count }}){% else %}No reviews yet{% endif %}</span>{% endif %}
+</span>
+{%- endmacro %}
+
+{% macro csrf() -%}<input type="hidden" name="csrf" value="{{ csrf_token() }}">{%- endmacro %}
+
+{% macro price(p) -%}
+<div class="price-row"><span class="price">{{ p.price|inr }}</span>
+{%- if p.mrp %}<span class="mrp"><span class="sr-only">Was </span>{{ p.mrp|inr }}</span><span class="off">{{ p.discount_pct }}% off</span>{% endif %}</div>
+{%- endmacro %}
+
+{% macro product_card(p) -%}
+<article class="card p-card hover-lift">
+  <div class="p-media">
+    {{ photo(p.image, p.name) }}
+    {% if not p.in_stock %}<span class="badge b-red">Out of stock</span>{% elif p.badge %}<span class="badge">{{ p.badge }}</span>{% endif %}
+    <form class="wish" method="post" action="{{ url_for('wishlist_toggle', product_id=p.product_id) }}">
+      {{ csrf() }}
+      {% set saved = p.product_id in wishlist_ids() %}
+      <button type="submit" aria-pressed="{{ 'true' if saved else 'false' }}" aria-label="{{ 'Remove ' ~ p.name ~ ' from wishlist' if saved else 'Save ' ~ p.name ~ ' to wishlist' }}"><i class="bi {{ 'bi-heart-fill' if saved else 'bi-heart' }}" aria-hidden="true"></i></button>
+    </form>
+  </div>
+  <div class="p-body">
+    {% if p.category_name %}<span class="p-cat">{{ p.category_name }}</span>{% endif %}
+    <h3 class="p-name"><a href="{{ url_for('product_detail', slug=p.slug) }}">{{ p.name }}</a></h3>
+    {% if p.short_desc %}<p class="p-line">{{ p.short_desc }}</p>{% endif %}
+    {{ stars(p.avg_rating, p.review_count) }}
+    {{ price(p) }}
+    {% if p.in_stock %}
+    <form class="p-actions" method="post" action="{{ url_for('cart_add') }}">
+      {{ csrf() }}<input type="hidden" name="product_id" value="{{ p.product_id }}"><input type="hidden" name="qty" value="1">
+      <button class="btn btn-outline" type="submit" aria-label="Add {{ p.name }} to cart"><i class="bi bi-bag-plus" aria-hidden="true"></i>Add</button>
+      <button class="btn btn-primary" type="submit" name="buy_now" value="1" aria-label="Buy {{ p.name }} now">Buy now</button>
+    </form>
+    {% else %}<p class="oos" style="margin:10px 0 0">Back soon</p>{% endif %}
+  </div>
+</article>
+{%- endmacro %}
+
+{% macro chips(items, cls="pop") -%}
+{% for icon, bold, line in items %}
+<div class="chip {{ cls }} c{{ loop.index }}"><span class="chip-ic"><i class="bi {{ icon }}" aria-hidden="true"></i></span><div><b>{{ bold }}</b><span>{{ line }}</span></div></div>
+{% endfor %}
+{%- endmacro %}
+
+{% macro status_badge(s) -%}<span class="badge b-{{ s|status_tone }}">{{ s|status_label }}</span>{%- endmacro %}
+
+{% macro welcome_banner(name, photo_path, chip_items, stats, eyebrow, text) -%}
+<section class="dark banner hero-seq">
+  {{ glows() }}
+  <div class="banner-grid">
+    <div>
+      <span class="eyebrow fade-up">{{ eyebrow }}</span>
+      <h1 class="words">Hello, <span class="grad-text">{{ name }}</span></h1>
+      <p class="lead fade-up">{{ text }}</p>
+      <div class="stats fade-up">
+        {% for value, label in stats %}
+        <div class="stat"><span class="stat-num" data-count="{{ value }}" {% if label is string and 'Revenue' in label %}data-prefix="₹"{% endif %}>0</span><span class="stat-label">{{ label }}</span></div>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="banner-media" aria-hidden="true">
+      <div class="frame kenburns">{{ photo(photo_path, "") }}</div>
+      {{ chips(chip_items) }}
+    </div>
+  </div>
+</section>
+{%- endmacro %}

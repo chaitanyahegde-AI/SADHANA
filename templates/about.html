@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Our story | {{ store_name }}{% endblock %}
+{% block content %}
+{% set A = content.ABOUT %}
+<section class="dark hero hero-seq">
+  {{ ui.glows() }}
+  <div class="container hero-grid">
+    <div>
+      <span class="eyebrow fade-up">Our story</span>
+      <h1 class="words">{{ A.title_before }} <span class="grad-text">{{ A.title_gradient }}</span></h1>
+      <p class="lead fade-up">{{ A.intro }}</p>
+      <div class="hero-actions fade-up"><a class="btn btn-white btn-lg" href="{{ url_for('products_page') }}">Taste the difference</a><a class="btn btn-glass btn-lg" href="#letter">Read our letter</a></div>
+    </div>
+    <div class="hero-media">
+      <div class="frame frame-main kenburns">{{ ui.photo('about-hero.jpg' if image_url('about-hero.jpg') else 'band.jpg', 'Honey dripping from a wooden dipper', eager=True) }}</div>
+      {{ ui.chips([('bi-geo-alt','Malnad, Karnataka','Where our honey comes from'),('bi-droplet','Raw and unheated','Cloth-strained by hand')]) }}
+    </div>
+  </div>
+</section>
+
+<section class="section" id="letter">
+  <div class="container">
+    <article class="letter reveal">
+      {% for para in A.letter %}<p>{{ para }}</p>{% endfor %}
+      <p class="sign">{{ A.letter_sign }}</p>
+    </article>
+  </div>
+</section>
+
+<section class="section" style="padding-top:0">
+  <div class="container">
+    <div class="center reveal" style="margin-bottom:32px"><span class="eyebrow">The difference</span><h2>Why it tastes different</h2></div>
+    <div class="compare">
+      <div class="card before reveal from-left"><h3>{{ A.compare.before_title }}</h3><ul>{% for x in A.compare.before %}<li><i class="bi bi-x-circle" aria-hidden="true"></i>{{ x }}</li>{% endfor %}</ul></div>
+      <div class="card after reveal from-right"><h3>{{ A.compare.after_title }}</h3><ul>{% for x in A.compare.after %}<li><i class="bi bi-check-circle-fill" aria-hidden="true"></i>{{ x }}</li>{% endfor %}</ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="section-sm">
+  <div class="container">
+    <div class="dark cta reveal" style="text-align:left">
+      {{ ui.glows() }}
+      <div class="stats">
+        {% for value, suffix, label in A.numbers %}
+        <div class="stat"><span class="stat-num" data-count="{{ value }}" data-suffix="{{ suffix }}" {% if value > 1900 and value < 2100 %}data-plain="1"{% endif %}>0</span><span class="stat-label">{{ label }}</span></div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

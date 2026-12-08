@@ -8,6 +8,7 @@ Later runs: checks the database is up to date and starts the store.
     python setup_sadhana.py           setup (if needed) + start
     python setup_sadhana.py --test    run the test suite only
     python setup_sadhana.py --no-run  setup only, don't start the server
+    python setup_sadhana.py --remove-demo  delete the demo customers/orders/reviews
 """
 import os
 import re
@@ -21,12 +22,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ENV_PATH = os.path.join(HERE, ".env")
 TEST_DB = "sadhana_test"
 
-SAMPLE_PRODUCTS = [
-    ("Wild Forest Honey 500g", "Raw, unprocessed honey from the forests of the Western Ghats.", "499.00", "/static/mainhon.jpeg", 650),
-    ("Ondu Hejje Honey 250g", "Small-batch honey, gently strained.", "299.00", "/static/onduhejje.jpeg", 350),
-    ("Ondu Betta Honey 500g", "Hill honey with a rich floral taste.", "449.00", "/static/ondubetta.jpeg", 650),
-    ("Ardha Betta Honey 250g", "Light, everyday honey.", "249.00", "/static/ardhabetta.jpeg", 350),
-]
 
 
 def say(msg=""):
@@ -119,14 +114,17 @@ def connect_mysql():
             sys.exit(1)
 
 
-def seed_products(cur):
+def seed_products(conn):
+    """Fill an empty shop with demo products, reviews and orders (remove with --remove-demo)."""
+    import seed_demo
+    cur = conn.cursor()
     cur.execute("SELECT COUNT(*) FROM products")
-    if cur.fetchone()[0]:
+    empty = not cur.fetchone()[0]
+    cur.close()
+    if not empty:
         return 0
-    cur.executemany(
-        "INSERT INTO products (product_name, description, price, image, weight_grams) VALUES (%s, %s, %s, %s, %s)",
-        SAMPLE_PRODUCTS)
-    return len(SAMPLE_PRODUCTS)
+    seed_demo.seed(conn)
+    return 1
 
 
 def setup_database():
@@ -141,9 +139,9 @@ def setup_database():
 
     from db import get_db
     conn = get_db()
-    cur = conn.cursor()
-    added = seed_products(cur)
+    added = seed_products(conn)
     conn.commit()
+    cur = conn.cursor()
     cur.execute("SELECT COUNT(*) FROM products")
     products = cur.fetchone()[0]
     cur.execute("SELECT COUNT(*) FROM orders")
@@ -151,7 +149,8 @@ def setup_database():
     cur.close()
     conn.close()
     if added:
-        say(f"Added {added} sample products (edit names/prices in the products table).")
+        say("Added demo products, reviews and orders so the pages look alive.")
+        say("Before launch, remove them with:  START_SADHANA.bat --remove-demo")
     say(f"Database OK: {products} products, {orders} orders.")
 
 
@@ -206,6 +205,12 @@ def main():
     if first_time:
         create_env()
     setup_database()
+
+    if "--remove-demo" in args:
+        import seed_demo
+        seed_demo.remove_demo()
+        say("Demo customers, orders and reviews removed. Products are kept: edit them in Admin > Products.")
+        sys.exit(0)
 
     if "--test" in args or first_time:
         ok = run_tests()

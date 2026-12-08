@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Order placed | {{ store_name }}{% endblock %}
+{% block content %}
+<div class="container narrow section center">
+  <div class="success-mark reveal"><i class="bi bi-check-lg" aria-hidden="true"></i></div>
+  <h1 style="font-size:clamp(1.8rem,3vw,2.6rem)">Thank you, {{ order.customer_name.split(' ')[0] }}</h1>
+  <p class="lead">Your order is placed. Keep this number for any questions.</p>
+  <p><span class="order-no">{{ order.order_code }}</span></p>
+  {% if order.wa_consent %}<p class="muted"><i class="bi bi-whatsapp" aria-hidden="true"></i> We have sent the confirmation and payment link to {{ order.phone_e164 }} on WhatsApp.</p>{% endif %}
+  <div class="card card-pad" style="text-align:left;margin:32px 0">
+    {% for it in order['items'] %}<div class="sum-row"><span>{{ it.product_name }} &times; {{ it.quantity }}</span><span class="num">{{ fmt(it.price_per_unit * it.quantity) }}</span></div>{% endfor %}
+    <div class="sum-row"><span>Delivery</span><span class="num">{{ 'Free' if not order.shipping_fee else fmt(order.shipping_fee) }}</span></div>
+    {% if order.tax %}<div class="sum-row"><span>Tax</span><span class="num">{{ fmt(order.tax) }}</span></div>{% endif %}
+    <div class="sum-row sum-total"><span>Total</span><span class="num">{{ order.total_fmt }}</span></div>
+    <p class="small muted" style="margin:12px 0 0">Delivering to {{ order.shipping_address }}</p>
+  </div>
+  <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
+    {% if order.order_status == 'pending_payment' %}<a class="btn btn-primary btn-lg" href="{{ url_for('pay_page', token=order.pay_token) }}">Pay {{ order.total_fmt }} now <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+    <a class="btn btn-outline btn-lg" href="{{ url_for('track', token=order.pay_token) }}">Track order</a>
+  </div>
+</div>
+{% endblock %}

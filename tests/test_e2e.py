@@ -266,14 +266,17 @@ def test_phase2_upi_pay_page(app_client):
     assert "upi://pay?pa=sadhana%40okhdfcbank" in html.replace("&amp;", "&")
     assert "am=1511.85" in html and "cu=INR" in html and "<svg" in html
     assert app_client.get("/pay/not-a-real-token").status_code == 404
-    app_client.post(f"/pay/{token}/utr", data={"utr": "412345678901"})
+    with app_client.session_transaction() as sess:
+        sess["csrf"] = "csrf-ok"
+    assert app_client.post(f"/pay/{token}/utr", data={"utr": "412345678901"}).status_code == 400  # no CSRF token
+    app_client.post(f"/pay/{token}/utr", data={"utr": "412345678901", "csrf": "csrf-ok"})
     assert db_one("SELECT customer_payment_ref r FROM orders WHERE pay_token=%s", (token,))["r"] == "412345678901"
 
 
 def admin_login(client):
-    client.post("/admin", data={"username": "admin", "password": "admin-pw"})
     with client.session_transaction() as s:
         s["csrf"] = "csrf-ok"
+    client.post("/admin", data={"username": "admin", "password": "admin-pw", "csrf": "csrf-ok"})
 
 
 def test_phase2_admin_mark_paid_is_idempotent(app_client):
@@ -316,7 +319,8 @@ def test_phase2_mark_shipped_sends_tracking(app_client):
     assert params_of(msg) == ["Asha Rao", data["order_id"], "DHL"]
     assert msg["template"]["components"][1]["parameters"][0]["text"] == order["pay_token"]
     res = app_client.get(f"/track/{order['pay_token']}")
-    assert res.status_code == 302 and res.headers["Location"] == "https://dhl.test/123"
+    html = res.get_data(as_text=True)
+    assert res.status_code == 200 and 'href="https://dhl.test/123"' in html and "Shipped" in html
 
 
 def stripe_sig(payload, secret="whsec_test", ts=None):
@@ -471,10 +475,9 @@ def test_phase3_template_language_and_fallback(app_client, monkeypatch):
     assert langs == ["hi", "en"]
 
 
-def test_phase3_currency_display_and_legal_pages(app_client):
-    app_client.get("/set_currency/USD", headers={"Referer": "/products"})
+def test_phase3_prices_and_legal_pages(app_client):
     html = app_client.get("/products").get_data(as_text=True)
-    assert "$5.64" in html  # 499 * 0.0113
+    assert "₹499" in html
     for page in ("/privacy", "/terms", "/refund-policy", "/shipping-policy"):
         assert app_client.get(page).status_code == 200
     assert app_client.get("/admin/orders").status_code == 302
@@ -487,3 +490,25 @@ def test_missing_owner_number_is_logged_not_silent(app_client, monkeypatch):
     order = db_one("SELECT order_id FROM orders WHERE order_code=%s", (data["order_id"],))
     row = db_one("SELECT * FROM whatsapp_messages WHERE order_id=%s AND template='new_order'", (order["order_id"],))
     assert row["status"] == "error" and "OWNER_NUMBER" in row["error"]
+
+
+def test_all_pages_render(app_client):
+    """Smoke test: every public, account and admin page renders without errors."""
+    _, data = place(app_client)
+    token = data["pay_url"].rsplit("/", 1)[1]
+    slug = db_one("SELECT COALESCE(slug, product_id) s FROM products LIMIT 1")["s"]
+    for url in ["/", "/products", "/products?sort=price_desc&stock=1&rating=4", "/products?q=honey",
+                f"/product/{slug}", "/about", "/cart", "/login", "/signup", "/admin",
+                data["success_url"], f"/pay/{token}", f"/track/{token}"]:
+        assert app_client.get(url).status_code == 200, url
+    assert app_client.get("/does-not-exist").status_code == 404
+    with app_client.session_transaction() as sess:
+        sess["csrf"] = "csrf-ok"
+    res = app_client.post("/signup", data={"username": "smoke", "password": "longpassword1", "first_name": "Ravi",
+                                           "last_name": "Kumar", "email": "ravi.smoke@example.com", "csrf": "csrf-ok"})
+    assert res.status_code == 302
+    for url in ["/dashboard", "/account/orders", "/account/addresses", "/account/wishlist", "/account/profile"]:
+        assert app_client.get(url).status_code == 200, url
+    admin_login(app_client)
+    for url in ["/admin/dashboard", "/admin/orders", "/admin/orders?status=paid", "/admin/products", "/admin/users"]:
+        assert app_client.get(url).status_code == 200, url

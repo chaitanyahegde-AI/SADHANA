@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Admin | {{ store_name }}{% endblock %}
+{% block content %}
+<div class="container section" style="padding-top:32px;max-width:1360px">
+  <div class="shell">
+    <nav class="card side-nav" aria-label="Admin">
+      {% for ep, key, icon, label in [('admin_dashboard','dashboard','bi-speedometer2','Dashboard'),('admin_orders','orders','bi-receipt','Orders'),('admin_products','products','bi-box-seam','Products'),('admin_users','users','bi-people','Customers')] %}
+      <a href="{{ url_for(ep) }}" {% if active == key %}aria-current="page"{% endif %}><i class="bi {{ icon }}" aria-hidden="true"></i>{{ label }}</a>
+      {% endfor %}
+      <hr><a href="{{ url_for('home') }}"><i class="bi bi-shop" aria-hidden="true"></i>View store</a>
+      <a href="{{ url_for('admin_logout') }}"><i class="bi bi-box-arrow-right" aria-hidden="true"></i>Sign out</a>
+    </nav>
+    <div style="min-width:0">{% block admin %}{% endblock %}</div>
+  </div>
+</div>
+{% endblock %}

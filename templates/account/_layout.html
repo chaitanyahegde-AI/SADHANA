@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container section" style="padding-top:32px">
+  <div class="shell">
+    <nav class="card side-nav" aria-label="Account">
+      {% for ep, icon, label in [('dashboard','bi-grid','Overview'),('account_orders','bi-receipt','Orders'),('account_addresses','bi-geo-alt','Addresses'),('account_wishlist','bi-heart','Wishlist'),('account_profile','bi-person','Profile')] %}
+      <a href="{{ url_for(ep) }}" {% if active == ep.replace('account_','') %}aria-current="page"{% endif %}><i class="bi {{ icon }}" aria-hidden="true"></i>{{ label }}</a>
+      {% endfor %}
+      <hr><a href="{{ url_for('logout') }}"><i class="bi bi-box-arrow-right" aria-hidden="true"></i>Sign out</a>
+    </nav>
+    <div style="min-width:0">{% block account %}{% endblock %}</div>
+  </div>
+</div>
+{% endblock %}

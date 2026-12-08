@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Pay for {{ order.order_code }} | {{ store_name }}{% endblock %}
+{% block content %}
+<div class="container narrow section">
+  <div class="checkout-steps"><span><span class="n">1</span>Cart</span><i class="bi bi-chevron-right" aria-hidden="true"></i><span><span class="n">2</span>Address</span><i class="bi bi-chevron-right" aria-hidden="true"></i><span class="on" aria-current="step"><span class="n">3</span>Payment</span></div>
+  <h1 style="font-size:clamp(1.8rem,3vw,2.4rem)">Pay for order <span class="grad-text">{{ order.order_code }}</span></h1>
+  {% if just_paid %}<div class="alert alert-success" role="status"><i class="bi bi-check-circle" aria-hidden="true"></i>Thank you. We are confirming your payment; you will get a WhatsApp message shortly.</div>{% endif %}
+  {% if cancelled %}<div class="alert alert-warn" role="status"><i class="bi bi-info-circle" aria-hidden="true"></i>Payment was cancelled. You can try again below.</div>{% endif %}
+  {% if error == 'utr_saved' %}<div class="alert alert-success" role="status">Thanks. We will match your UPI reference and confirm shortly.</div>
+  {% elif error == 'utr_invalid' %}<div class="alert alert-error" role="alert">That reference does not look right. It is usually 12 digits.</div>
+  {% elif error == 'provider' %}<div class="alert alert-error" role="alert">The payment provider could not be reached. Please try again or pay by UPI.</div>{% endif %}
+
+  <div class="card card-pad" style="margin:24px 0">
+    <div class="sum-row"><span>Order total</span><b class="num" style="color:var(--ink);font-size:1.4rem">{{ order.total_fmt }}</b></div>
+    <div class="sum-row small"><span>Status</span>{{ ui.status_badge(order.order_status) }}</div>
+  </div>
+
+  {% if order.order_status != 'pending_payment' %}
+    <div class="card card-pad center"><div class="success-mark"><i class="bi bi-check-lg" aria-hidden="true"></i></div><h2 style="font-size:1.4rem">Payment received</h2><p class="muted">Nothing more to pay.</p><a class="btn btn-primary" href="{{ url_for('track', token=order.pay_token) }}">Track your order</a></div>
+  {% else %}
+    {% if upi_link %}
+    <section class="card card-pad" aria-labelledby="h-upi">
+      <h2 id="h-upi" style="font-size:1.25rem"><i class="bi bi-phone" aria-hidden="true"></i> Pay with UPI</h2>
+      <div class="grid grid-2" style="align-items:center">
+        <div class="qr" aria-label="UPI QR code">{{ upi_qr }}</div>
+        <div><p class="muted">Scan with Google Pay, PhonePe, Paytm or any UPI app. On your phone, tap the button.</p>
+          <a class="btn btn-primary btn-lg btn-block" href="{{ upi_link }}">Open UPI app</a>
+          <p class="small muted" style="margin-top:12px">UPI ID: <b class="num" style="color:var(--ink)">{{ upi_vpa }}</b></p></div>
+      </div>
+      <form method="post" action="{{ url_for('pay_submit_utr', token=order.pay_token) }}" style="margin-top:20px;border-top:1px solid var(--line);padding-top:20px">{{ ui.csrf() }}
+        <label class="label" for="utr">Already paid? Enter the UPI reference (UTR) so we can confirm faster</label>
+        <div class="pin-check"><input class="input" id="utr" name="utr" inputmode="numeric" maxlength="40" placeholder="12-digit UTR" value="{{ order.customer_payment_ref or '' }}"><button class="btn btn-outline" type="submit">Submit</button></div>
+      </form>
+    </section>
+    {% elif order.currency == 'INR' and not card_enabled %}
+    <div class="alert alert-info">UPI payments are being set up. We will send you a payment link on WhatsApp.</div>
+    {% endif %}
+    {% if order.currency != 'INR' or card_enabled %}
+    <section class="card card-pad" style="margin-top:24px">
+      <h2 style="font-size:1.25rem"><i class="bi bi-credit-card" aria-hidden="true"></i> {% if order.currency != 'INR' and intl_provider == 'paypal' %}Pay with PayPal or card{% else %}Pay by card{% endif %}</h2>
+      <p class="muted">You will be taken to a secure payment page and brought back here.</p>
+      <form method="post" action="{{ url_for('pay_start', token=order.pay_token) }}">{{ ui.csrf() }}<button class="btn btn-primary btn-lg" type="submit">Continue to payment <i class="bi bi-arrow-right" aria-hidden="true"></i></button></form>
+    </section>
+    {% endif %}
+  {% endif %}
+  <p class="center small muted" style="margin-top:24px"><a href="{{ url_for('track', token=order.pay_token) }}">Track this order</a></p>
+</div>
+{% endblock %}

@@ -1,0 +1,12 @@
+{% extends "auth/_split.html" %}
+{% block title %}Admin sign in | {{ store_name }}{% endblock %}
+{% block form %}
+<span class="eyebrow">Store admin</span>
+<h1 style="font-size:2rem">Sign in to manage orders</h1>
+{% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+<form method="post">{{ ui.csrf() }}
+  <div class="field"><label for="username">Username</label><input class="input" id="username" name="username" autocomplete="username" required autofocus></div>
+  <div class="field"><label for="password">Password</label><input class="input" id="password" name="password" type="password" autocomplete="current-password" required></div>
+  <button class="btn btn-primary btn-lg btn-block" type="submit">Sign in</button>
+</form>
+{% endblock %}

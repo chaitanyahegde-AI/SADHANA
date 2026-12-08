@@ -1,0 +1,36 @@
+{% extends "admin/_layout.html" %}
+{% block admin %}
+{{ ui.welcome_banner('Sadhana team', 'band.jpg',
+   [('bi-box-seam', to_ship ~ ' to ship', 'Paid, waiting to pack'),('bi-people', customers ~ ' customers', 'All time')],
+   [(to_ship, 'Orders to ship'), (customers, 'Customers'), (kpis[1].value, 'Paid orders, 30 days')],
+   'Store overview', 'Here is how the store is doing over the last 30 days.') }}
+<div class="grid grid-4">
+  {% for k in kpis %}
+  <div class="card kpi reveal"><div class="k-top"><span>{{ k.label }}</span><span class="k-ic"><i class="bi {{ k.icon }}" aria-hidden="true"></i></span></div>
+    <div class="k-val num">{{ k.value|inr if k.money else k.value }}</div>
+    {% if k.change is not none %}<span class="{{ 'up' if k.change >= 0 else 'down' }}"><i class="bi {{ 'bi-arrow-up-right' if k.change >= 0 else 'bi-arrow-down-right' }}" aria-hidden="true"></i> {{ k.change|abs }}% vs previous 30 days</span>{% elif k.note %}<span class="small muted">{{ k.note }} outstanding</span>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+<div class="card card-pad" style="margin-top:24px"><div class="section-head" style="margin-bottom:12px"><h2 style="font-size:1.2rem;margin:0">Revenue, last 30 days</h2><span class="small muted">Paid INR orders</span></div>
+  <div class="chart-box"><canvas id="ch-revenue" aria-label="Daily revenue chart" role="img"></canvas></div></div>
+<div class="grid grid-3" style="margin-top:24px">
+  {% for key, title in [('status','Orders by status'),('category','Sales by category'),('method','Payment methods')] %}
+  <div class="card card-pad"><h2 style="font-size:1.1rem">{{ title }}</h2>
+    <div class="doughnut-wrap"><canvas id="ch-{{ key }}" role="img" aria-label="{{ title }}"></canvas><div class="doughnut-center"><div><b data-total="{{ key }}">0</b><span>{{ 'Revenue' if key == 'category' else 'Orders' }}</span></div></div></div></div>
+  {% endfor %}
+</div>
+<div class="grid" style="grid-template-columns:2fr 1fr;gap:24px;margin-top:24px">
+  <div class="card table-wrap"><div class="card-pad" style="padding-bottom:0"><h2 style="font-size:1.2rem">Recent orders</h2></div>
+    <table class="table"><thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Total</th><th scope="col">Status</th><th scope="col">Date</th></tr></thead><tbody>
+    {% for o in recent %}<tr><td class="strong">{{ o.order_code }}</td><td>{{ o.customer_name }}</td><td class="num">{{ o.total|money(o.currency) }}</td><td>{{ ui.status_badge(o.order_status) }}</td><td>{{ o.created_at|dt }}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">No orders yet.</td></tr>{% endfor %}</tbody></table>
+    <div class="card-pad"><a href="{{ url_for('admin_orders') }}">All orders <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div></div>
+  <div class="card card-pad"><h2 style="font-size:1.2rem">Low stock</h2>
+    {% for p in low_stock %}<div class="sum-row"><span>{{ p.product_name }}</span><span class="badge {{ 'b-red' if p.stock == 0 else 'b-amber' }}">{{ 'Sold out' if p.stock == 0 else p.stock ~ ' left' }}</span></div>
+    {% else %}<p class="muted">All products are well stocked.</p>{% endfor %}
+    <a class="btn btn-outline btn-sm" style="margin-top:12px" href="{{ url_for('admin_products') }}">Manage stock</a></div>
+</div>
+<script id="chart-data" type="application/json">{{ charts|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}" defer></script><script src="{{ url_for('static', filename='js/admin-charts.js') }}" defer></script>{% endblock %}

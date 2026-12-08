@@ -1,0 +1,14 @@
+{% extends "account/_layout.html" %}
+{% block title %}My account | {{ store_name }}{% endblock %}
+{% block account %}
+{{ ui.welcome_banner(customer.name.split(' ')[0] if customer.name else 'there', 'account.jpg',
+   [('bi-whatsapp','Order updates','On WhatsApp'),('bi-truck','Free delivery','Above ' ~ (free_shipping_above|inr))],
+   stats, 'Your account', 'Track orders, manage addresses and keep a list of the honeys you love.') }}
+<div class="section-head" style="margin-bottom:16px"><h2 style="font-size:1.4rem;margin:0">Recent orders</h2><a href="{{ url_for('account_orders') }}">See all <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>
+{% include "account/_orders_table.html" %}
+<div class="grid grid-3" style="margin-top:24px">
+  <a class="card card-pad" href="{{ url_for('account_addresses') }}"><i class="bi bi-geo-alt" style="font-size:1.4rem;color:var(--primary)" aria-hidden="true"></i><h3 style="margin:8px 0 4px">Addresses</h3><p class="small muted" style="margin:0">Save addresses for faster checkout</p></a>
+  <a class="card card-pad" href="{{ url_for('account_wishlist') }}"><i class="bi bi-heart" style="font-size:1.4rem;color:var(--primary)" aria-hidden="true"></i><h3 style="margin:8px 0 4px">Wishlist</h3><p class="small muted" style="margin:0">Honeys you saved for later</p></a>
+  <a class="card card-pad" href="{{ url_for('account_profile') }}"><i class="bi bi-person" style="font-size:1.4rem;color:var(--primary)" aria-hidden="true"></i><h3 style="margin:8px 0 4px">Profile</h3><p class="small muted" style="margin:0">{{ reviews }} review{{ '' if reviews == 1 else 's' }} written</p></a>
+</div>
+{% endblock %}

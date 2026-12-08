@@ -1,0 +1,7 @@
+{% extends "account/_layout.html" %}
+{% block title %}Wishlist | {{ store_name }}{% endblock %}
+{% block account %}
+<h1 style="font-size:1.9rem">Wishlist</h1>
+{% if products %}<div class="grid grid-3 stagger">{% for p in products %}<div class="reveal">{{ ui.product_card(p) }}</div>{% endfor %}</div>
+{% else %}<div class="card empty"><i class="bi bi-heart" aria-hidden="true"></i><h3 style="margin-top:12px">Nothing saved yet</h3><p class="muted">Tap the heart on any product to save it here.</p><a class="btn btn-primary" href="{{ url_for('products_page') }}">Browse products</a></div>{% endif %}
+{% endblock %}

@@ -1,0 +1,94 @@
+{% import "_macros.html" as ui with context %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ store_name }}{% endblock %}</title>
+<meta name="description" content="{% block description %}Raw wild and hill honey from the Malnad forests of Karnataka, delivered across India.{% endblock %}">
+<meta name="theme-color" content="#140C04">
+<link rel="preload" href="{{ url_for('static', filename='vendor/fonts/inter-latin-wght-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons.min.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/sadhana.css') }}">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%238A4B08'/%3E%3Cpath d='M16 7l7 4v10l-7 4-7-4V11z' fill='none' stroke='%23F5C451' stroke-width='2'/%3E%3C/svg%3E">
+{% block head %}{% endblock %}
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="reading-bar" aria-hidden="true"></div>
+{% block header %}
+<header class="site-header">
+  <div class="container">
+    <nav class="nav" aria-label="Main">
+      <a class="brand" href="{{ url_for('home') }}"><span class="brand-mark"><i class="bi bi-hexagon" aria-hidden="true"></i></span>{{ store_name }}</a>
+      <div class="nav-links">
+        <a href="{{ url_for('products_page') }}" {% if request.endpoint in ('products_page','product_detail') %}aria-current="page"{% endif %}>Shop</a>
+        <a href="{{ url_for('about') }}" {% if request.endpoint == 'about' %}aria-current="page"{% endif %}>Our story</a>
+        <a href="{{ url_for('home') }}#how">How it works</a>
+      </div>
+      <form class="nav-search" action="{{ url_for('products_page') }}" role="search">
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <label class="sr-only" for="nav-q">Search products</label>
+        <input id="nav-q" name="q" type="search" placeholder="Search honey, kokum, combos" value="{{ request.args.get('q','') }}">
+      </form>
+      <div class="nav-actions">
+        <a class="icon-btn" href="{{ url_for('account_wishlist') }}" aria-label="Wishlist"><i class="bi bi-heart" aria-hidden="true"></i></a>
+        <a class="icon-btn" href="{{ url_for('dashboard') if logged_in else url_for('login') }}" aria-label="{{ 'My account' if logged_in else 'Sign in' }}"><i class="bi bi-person" aria-hidden="true"></i></a>
+        <a class="icon-btn" href="{{ url_for('cart') }}" aria-label="Cart, {{ cart_count }} items"><i class="bi bi-bag" aria-hidden="true"></i>{% if cart_count %}<span class="count-pill">{{ cart_count }}</span>{% endif %}</a>
+        <button class="icon-btn menu-toggle" type="button" data-toggle="mobile-menu" aria-expanded="false" aria-controls="mobile-menu" aria-label="Open menu"><i class="bi bi-list" aria-hidden="true"></i></button>
+      </div>
+    </nav>
+    <div class="mobile-menu" id="mobile-menu">
+      <form action="{{ url_for('products_page') }}" role="search" class="nav-search" style="display:block;max-width:none">
+        <i class="bi bi-search" aria-hidden="true"></i><label class="sr-only" for="m-q">Search products</label>
+        <input id="m-q" name="q" type="search" placeholder="Search products">
+      </form>
+      <a href="{{ url_for('products_page') }}">Shop</a>
+      <a href="{{ url_for('about') }}">Our story</a>
+      <a href="{{ url_for('account_wishlist') }}">Wishlist</a>
+      <a href="{{ url_for('dashboard') if logged_in else url_for('login') }}">{{ 'My account' if logged_in else 'Sign in' }}</a>
+      <a href="{{ url_for('cart') }}">Cart ({{ cart_count }})</a>
+    </div>
+  </div>
+</header>
+{% endblock %}
+{% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}
+<div class="flashes" role="status">
+  {% for cat, msg in messages %}
+  <div class="flash flash-{{ cat if cat in ('success','error','info') else 'info' }}"><i class="bi {{ {'success':'bi-check-circle-fill','error':'bi-exclamation-circle-fill'}.get(cat, 'bi-info-circle-fill') }}" aria-hidden="true"></i><span>{{ msg }}</span><button type="button" aria-label="Dismiss"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
+  {% endfor %}
+</div>
+{% endif %}{% endwith %}
+<main id="main">{% block content %}{% endblock %}</main>
+{% block footer %}
+<footer class="footer">
+  {{ ui.glows() }}
+  <div class="container">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="{{ url_for('home') }}"><span class="brand-mark"><i class="bi bi-hexagon" aria-hidden="true"></i></span>{{ store_name }}</a>
+        <p class="small" style="max-width:320px">Raw wild and hill honey from the Malnad forests of Karnataka. Order on the website, get updates on WhatsApp.</p>
+      </div>
+      <div><h4>Shop</h4>
+        <a href="{{ url_for('products_page', category='wild-honey') }}">Wild honey</a>
+        <a href="{{ url_for('products_page', category='hill-honey') }}">Hill honey</a>
+        <a href="{{ url_for('products_page', category='kokum-syrups') }}">Kokum and syrups</a>
+        <a href="{{ url_for('products_page', category='combo-packs') }}">Combo packs</a></div>
+      <div><h4>Help</h4>
+        <a href="{{ url_for('legal', page='shipping-policy') }}">Shipping</a>
+        <a href="{{ url_for('legal', page='refund-policy') }}">Returns and refunds</a>
+        <a href="{{ url_for('dashboard') }}">Track my order</a></div>
+      <div><h4>Company</h4>
+        <a href="{{ url_for('about') }}">Our story</a>
+      <a href="{{ url_for('account_wishlist') }}">Wishlist</a>
+        <a href="{{ url_for('legal', page='privacy') }}">Privacy policy</a>
+        <a href="{{ url_for('legal', page='terms') }}">Terms of service</a></div>
+    </div>
+    <div class="footer-bottom"><span>&copy; {{ store_name }}. All rights reserved.</span><span>Secure payments by UPI and card</span></div>
+  </div>
+</footer>
+{% endblock %}
+<script src="{{ url_for('static', filename='js/sadhana.js') }}" defer></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

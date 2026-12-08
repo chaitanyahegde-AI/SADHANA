@@ -1,0 +1,204 @@
+/* Sadhana: small, dependency-free UI + animation helpers. */
+(function () {
+  "use strict";
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+
+  /* ---- Reading progress bar */
+  var bar = document.querySelector(".reading-bar");
+  if (bar) {
+    var onScroll = function () {
+      var h = document.documentElement.scrollHeight - innerHeight;
+      bar.style.transform = "scaleX(" + (h > 0 ? Math.min(1, scrollY / h) : 0) + ")";
+    };
+    addEventListener("scroll", onScroll, { passive: true }); onScroll();
+  }
+
+  /* ---- Headline word pop-in: <h1 class="words">..</h1> */
+  $$(".words").forEach(function (el) {
+    var i = 0;
+    (function split(node) {
+      Array.prototype.slice.call(node.childNodes).forEach(function (child) {
+        if (child.nodeType === 3) {
+          var frag = document.createDocumentFragment();
+          child.textContent.split(/(\s+)/).forEach(function (part) {
+            if (!part) return;
+            if (/^\s+$/.test(part)) { frag.appendChild(document.createTextNode(part)); return; }
+            var s = document.createElement("span");
+            s.className = "w"; s.style.setProperty("--i", i++); s.textContent = part;
+            frag.appendChild(s);
+          });
+          child.replaceWith(frag);
+        } else if (child.nodeType === 1 && !child.classList.contains("grad-text")) {
+          split(child);
+        } else if (child.nodeType === 1) {
+          child.classList.add("w"); child.style.setProperty("--i", i++);
+        }
+      });
+    })(el);
+    el.dataset.words = i;
+  });
+
+  /* ---- Count-up: <span data-count="1234" data-decimals="1" data-prefix="₹"> */
+  function fmt(n, dec, indian) {
+    var s = n.toFixed(dec);
+    var parts = s.split("."), int = parts[0];
+    if (indian && int.length > 3) {
+      var last = int.slice(-3), rest = int.slice(0, -3);
+      int = rest.replace(/\B(?=(\d{2})+(?!\d))/g, ",") + "," + last;
+    } else if (!indian) { int = int.replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+    return int + (parts[1] ? "." + parts[1] : "");
+  }
+  function countUp(el) {
+    var target = parseFloat(el.dataset.count) || 0, dec = parseInt(el.dataset.decimals || "0", 10);
+    var pre = el.dataset.prefix || "", suf = el.dataset.suffix || "", indian = el.dataset.indian !== "0";
+    var noSep = el.dataset.plain === "1";
+    var show = function (v) { el.textContent = pre + (noSep ? v.toFixed(dec) : fmt(v, dec, indian)) + suf; };
+    if (reduce) return show(target);
+    var start = null, dur = 1400;
+    requestAnimationFrame(function step(t) {
+      if (!start) start = t;
+      var p = Math.min(1, (t - start) / dur), e = 1 - Math.pow(1 - p, 3);
+      show(target * e);
+      if (p < 1) requestAnimationFrame(step);
+    });
+  }
+
+  /* ---- Reveal on scroll (+ triggers count-up, words, chips) */
+  function activate(el) {
+    el.classList.add("in");
+    if (el.dataset.count !== undefined) countUp(el);
+    $$("[data-count]", el).forEach(countUp);
+  }
+  var targets = $$(".reveal, .words, .fade-up, [data-count], .chip.pop, .stagger");
+  $$(".stagger").forEach(function (group) {
+    $$(".reveal", group).forEach(function (child, i) { child.style.setProperty("--d", (i * 90) + "ms"); });
+  });
+  if (reduce || !("IntersectionObserver" in window)) {
+    targets.forEach(activate);
+  } else {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { activate(en.target); io.unobserve(en.target); }
+      });
+    }, { threshold: 0.15, rootMargin: "0px 0px -40px 0px" });
+    targets.forEach(function (el) {
+      if (el.matches(".stagger")) return;
+      if (el.dataset.count !== undefined && el.closest(".reveal")) return; // counted with its parent
+      io.observe(el);
+    });
+  }
+  // Hero sequence: words first, then paragraph/buttons/chips.
+  $$(".hero-seq").forEach(function (hero) {
+    var words = parseInt((hero.querySelector(".words") || {}).dataset ? hero.querySelector(".words").dataset.words : 0, 10) || 0;
+    var base = reduce ? 0 : words * 70 + 250;
+    $$(".fade-up", hero).forEach(function (el, i) { el.style.setProperty("--d", (base + i * 120) + "ms"); });
+    $$(".chip.pop", hero).forEach(function (el, i) { el.style.animationDelay = (base + 400 + i * 260) + "ms, " + (base + 1000 + i * 260) + "ms"; });
+  });
+
+  /* ---- Connected steps: fill line with scroll, light up dots */
+  $$(".steps").forEach(function (wrap) {
+    var line = wrap.querySelector(".steps-line"), steps = $$(".step", wrap);
+    if (!line) return;
+    var update = function () {
+      var r = wrap.getBoundingClientRect(), vh = innerHeight;
+      var p = reduce ? 1 : Math.max(0, Math.min(1, (vh * 0.75 - r.top) / (r.height * 0.9)));
+      line.style.setProperty("--p", p);
+      steps.forEach(function (s, i) {
+        var at = steps.length > 1 ? i / (steps.length - 1) : 0;
+        s.classList.toggle("on", p >= at - 0.001 && p > 0);
+      });
+    };
+    addEventListener("scroll", update, { passive: true }); addEventListener("resize", update); update();
+  });
+
+  /* ---- Mobile menu */
+  $$("[data-toggle]").forEach(function (btn) {
+    var target = document.getElementById(btn.getAttribute("data-toggle"));
+    var backdrop = document.querySelector(".drawer-backdrop");
+    if (!target) return;
+    var set = function (open) {
+      target.classList.toggle("open", open);
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      if (backdrop && target.classList.contains("filters")) backdrop.classList.toggle("open", open);
+    };
+    btn.addEventListener("click", function () { set(!target.classList.contains("open")); });
+    $$("[data-close='" + target.id + "']").forEach(function (c) { c.addEventListener("click", function () { set(false); }); });
+    if (backdrop) backdrop.addEventListener("click", function () { set(false); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") set(false); });
+  });
+
+  /* ---- Flash close + auto hide */
+  $$(".flash").forEach(function (f) {
+    var close = function () { f.remove(); };
+    var b = f.querySelector("button"); if (b) b.addEventListener("click", close);
+    setTimeout(close, 6000);
+  });
+
+  /* ---- Quantity steppers */
+  $$(".qty").forEach(function (q) {
+    var input = q.querySelector("input");
+    $$("button", q).forEach(function (b) {
+      b.addEventListener("click", function () {
+        var v = (parseInt(input.value, 10) || 1) + parseInt(b.dataset.step, 10);
+        var min = parseInt(input.min || "1", 10), max = parseInt(input.max || "50", 10);
+        input.value = Math.max(min, Math.min(max, v));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    });
+  });
+  $$("form[data-autosubmit] input").forEach(function (i) {
+    i.addEventListener("change", function () { i.form.submit(); });
+  });
+
+  /* ---- Gallery thumbnails */
+  $$("[data-gallery]").forEach(function (g) {
+    var main = g.querySelector(".gallery-main img");
+    $$(".thumbs button", g).forEach(function (b) {
+      b.addEventListener("click", function () {
+        if (main) { main.src = b.dataset.src; }
+        $$(".thumbs button", g).forEach(function (x) { x.setAttribute("aria-current", x === b ? "true" : "false"); });
+      });
+    });
+  });
+
+  /* ---- Tabs */
+  $$("[role=tablist]").forEach(function (list) {
+    var tabs = $$("[role=tab]", list);
+    tabs.forEach(function (t) {
+      t.addEventListener("click", function () {
+        tabs.forEach(function (x) {
+          var on = x === t;
+          x.setAttribute("aria-selected", on ? "true" : "false");
+          x.tabIndex = on ? 0 : -1;
+          document.getElementById(x.getAttribute("aria-controls")).hidden = !on;
+        });
+      });
+      t.addEventListener("keydown", function (e) {
+        var i = tabs.indexOf(t);
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          var n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+          n.focus(); n.click();
+        }
+      });
+    });
+  });
+
+  /* ---- PIN code delivery estimate */
+  $$("[data-pincode]").forEach(function (form) {
+    var out = form.parentNode.querySelector("[data-pincode-out]");
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var pin = form.querySelector("input").value;
+      fetch("/api/delivery-estimate?pincode=" + encodeURIComponent(pin))
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          out.className = "small " + (d.ok ? "muted" : "oos");
+          out.textContent = d.ok
+            ? "Delivery to " + d.zone + " by " + d.from + " to " + d.to + " (express: by " + d.express + ")."
+            : d.error;
+        })
+        .catch(function () { out.textContent = "Could not check right now. Please try again."; });
+    });
+  });
+})();

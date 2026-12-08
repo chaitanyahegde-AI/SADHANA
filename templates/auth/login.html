@@ -1,0 +1,15 @@
+{% extends "auth/_split.html" %}
+{% block title %}Sign in | {{ store_name }}{% endblock %}
+{% block form %}
+<h1 style="font-size:2rem">Welcome back</h1>
+<p class="muted">Sign in to see your orders and saved addresses.</p>
+{% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+<form method="post">{{ ui.csrf() }}
+  {% if request.args.next %}<input type="hidden" name="next" value="{{ request.args.next }}">{% endif %}
+  <div class="field"><label for="username">Username or email</label><input class="input" id="username" name="username" autocomplete="username" required autofocus></div>
+  <div class="field"><label for="password">Password</label><input class="input" id="password" name="password" type="password" autocomplete="current-password" required></div>
+  <button class="btn btn-primary btn-lg btn-block" type="submit">Sign in</button>
+</form>
+{% if google_login %}<div class="divider">or</div><a class="btn btn-outline btn-block" href="{{ url_for('login_google') }}"><i class="bi bi-google" aria-hidden="true"></i>Continue with Google</a>{% endif %}
+<p class="center small" style="margin-top:24px">New here? <a href="{{ url_for('signup') }}">Create an account</a></p>
+{% endblock %}
