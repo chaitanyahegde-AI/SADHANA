@@ -63,6 +63,8 @@ PAYPAL_API_BASE = os.environ.get("PAYPAL_API_BASE", "https://api-m.sandbox.paypa
 BASE_CURRENCY = "INR"                    # products.price is stored in INR
 HOME_COUNTRY = "IN"
 DOMESTIC_SHIPPING_INR = Decimal(os.environ.get("DOMESTIC_SHIPPING_INR", "150"))
+FREE_SHIPPING_ABOVE_INR = Decimal(os.environ.get("FREE_SHIPPING_ABOVE_INR", "1499"))   # standard delivery free above this
+EXPRESS_SHIPPING_INR = Decimal(os.environ.get("EXPRESS_SHIPPING_INR", "250"))
 DOMESTIC_GST_RATE = Decimal(os.environ.get("DOMESTIC_GST_RATE", "0.05"))
 # Currencies a customer can see/pay in. Rates live in the exchange_rates table.
 SUPPORTED_CURRENCIES = [x.strip().upper() for x in

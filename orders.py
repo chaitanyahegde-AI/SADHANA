@@ -98,6 +98,9 @@ def load_order(order_id=None, pay_token=None):
             "LEFT JOIN products p ON p.product_id = oi.product_id WHERE oi.order_id=%s",
             (order["order_id"],))
         order["items"] = cur.fetchall()
+        cur.execute("SELECT status, note, created_at FROM order_events WHERE order_id=%s ORDER BY created_at, id",
+                    (order["order_id"],))
+        order["events"] = cur.fetchall()
         order["total_fmt"] = pricing.format_money(order["total"] or 0, order["currency"] or "INR")
         return order
     finally:
@@ -150,6 +153,25 @@ def _find_or_create_customer(cur, c, session_email):
     return customer_id
 
 
+def _save_address(cur, customer_id, c):
+    """Remember the delivery address in the customer's account (no duplicates)."""
+    cur.execute("SELECT address_id FROM addresses WHERE customer_id=%s AND line1=%s AND postal_code=%s",
+                (customer_id, c["address"], c["postal_code"]))
+    if cur.fetchone():
+        return
+    cur.execute("SELECT COUNT(*) FROM addresses WHERE customer_id=%s", (customer_id,))
+    first = cur.fetchone()[0] == 0
+    cur.execute(
+        "INSERT INTO addresses (customer_id, label, name, phone_e164, line1, city, state, postal_code, country, is_default) "
+        "VALUES (%s, 'Home', %s, %s, %s, %s, %s, %s, %s, %s)",
+        (customer_id, c["name"], c["phone_e164"], c["address"], c["city"], c["state"], c["postal_code"],
+         c["country"], int(first)))
+
+
+def add_event(cur, order_id, status, note):
+    cur.execute("INSERT INTO order_events (order_id, status, note) VALUES (%s, %s, %s)", (order_id, status, note))
+
+
 # ------------------------------------------------------------------ create
 def create_order(payload, ip=None, user_agent=None, session_email=None):
     """payload = {"customer": {...}, "items": [{"product_id", "qty"}], "currency": "USD"}.
@@ -161,7 +183,8 @@ def create_order(payload, ip=None, user_agent=None, session_email=None):
     conn = get_db()
     cur = conn.cursor()
     try:
-        q = pricing.quote(cur, payload.get("items"), c["country"], payload.get("currency"))
+        q = pricing.quote(cur, payload.get("items"), c["country"], payload.get("currency"),
+                          payload.get("delivery") or "standard")
         customer_id = _find_or_create_customer(cur, c, session_email)
 
         if c["wa_consent"]:
@@ -176,11 +199,11 @@ def create_order(payload, ip=None, user_agent=None, session_email=None):
         cur.execute(
             "INSERT INTO orders (customer_id, order_status, pay_token, customer_name, phone_e164, "
             "shipping_address, country, currency, fx_rate, subtotal, shipping_fee, tax, total, "
-            "wa_consent, preferred_lang) "
-            "VALUES (%s, 'pending_payment', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            "delivery_option, wa_consent, preferred_lang) "
+            "VALUES (%s, 'pending_payment', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (customer_id, pay_token, c["name"], c["phone_e164"], c["full_address"], q["country"],
              q["currency"], q["fx_rate"], q["subtotal"], q["shipping"], q["tax"], q["total"],
-             int(c["wa_consent"]), c["lang"]))
+             q["delivery"], int(c["wa_consent"]), c["lang"]))
         order_id = cur.lastrowid
         order_code = f"SAD{1000 + order_id}"
         cur.execute("UPDATE orders SET order_code=%s WHERE order_id=%s", (order_code, order_id))
@@ -189,6 +212,12 @@ def create_order(payload, ip=None, user_agent=None, session_email=None):
             "INSERT INTO order_items (order_id, product_id, product_name, quantity, price_per_unit) "
             "VALUES (%s, %s, %s, %s, %s)",
             [(order_id, ln["product_id"], ln["name"], ln["qty"], ln["unit_price"]) for ln in q["lines"]])
+        cur.executemany("UPDATE products SET stock = GREATEST(stock - %s, 0) WHERE product_id=%s",
+                        [(ln["qty"], ln["product_id"]) for ln in q["lines"]])
+        cur.execute("INSERT INTO order_events (order_id, status, note) VALUES (%s, 'pending_payment', 'Order placed')",
+                    (order_id,))
+        if session_email:
+            _save_address(cur, customer_id, c)
         conn.commit()
     except Exception:
         conn.rollback()
@@ -270,6 +299,7 @@ def mark_paid(order_id, method, ref=None, amount=None, currency=None):
             "INSERT INTO payments (order_id, payment_method, payment_status, amount, currency, provider_ref) "
             "VALUES (%s, %s, 'Completed', %s, %s, %s)",
             (order_id, method, amount if amount is not None else total, currency or cur_code, ref))
+        add_event(cur, order_id, "paid", f"Payment received ({method.upper()})")
         conn.commit()
     except Exception:
         conn.rollback()
@@ -291,6 +321,8 @@ def mark_shipped(order_id, courier, tracking_url):
             "WHERE order_id=%s AND order_status='paid'",
             (courier, tracking_url, order_id))
         changed = cur.rowcount == 1
+        if changed:
+            add_event(cur, order_id, "shipped", f"Shipped with {courier}" if courier else "Shipped")
         conn.commit()
     finally:
         cur.close()
@@ -298,6 +330,42 @@ def mark_shipped(order_id, courier, tracking_url):
     if changed:
         notify_shipped(load_order(order_id))
     return changed
+
+
+def mark_delivered(order_id):
+    conn = get_db()
+    cur = conn.cursor()
+    try:
+        cur.execute("UPDATE orders SET order_status='delivered', delivered_at=NOW() "
+                    "WHERE order_id=%s AND order_status='shipped'", (order_id,))
+        changed = cur.rowcount == 1
+        if changed:
+            add_event(cur, order_id, "delivered", "Delivered")
+        conn.commit()
+        return changed
+    finally:
+        cur.close()
+        conn.close()
+
+
+def cancel_order(order_id, note="Cancelled"):
+    """Only unpaid orders can be cancelled here (refund paid ones from your payment dashboard first)."""
+    conn = get_db()
+    cur = conn.cursor()
+    try:
+        cur.execute("UPDATE orders SET order_status='cancelled' WHERE order_id=%s AND order_status='pending_payment'",
+                    (order_id,))
+        changed = cur.rowcount == 1
+        if changed:
+            cur.execute("SELECT product_id, quantity FROM order_items WHERE order_id=%s", (order_id,))
+            cur.executemany("UPDATE products SET stock = stock + %s WHERE product_id=%s",
+                            [(q, pid) for pid, q in cur.fetchall() if pid])
+            add_event(cur, order_id, "cancelled", note)
+        conn.commit()
+        return changed
+    finally:
+        cur.close()
+        conn.close()
 
 
 def record_opt_out(phone_e164, source="whatsapp_stop"):

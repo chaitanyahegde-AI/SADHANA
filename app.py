@@ -6,16 +6,20 @@ import re
 import secrets
 import time
 from collections import defaultdict, deque
-from decimal import Decimal
+from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
+from functools import wraps
 
 from authlib.integrations.flask_client import OAuth
-from flask import (Flask, abort, g, jsonify, redirect, render_template, request,
+from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, request,
                    session, url_for)
 from markupsafe import Markup
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import catalog
 import config
+import content
 import orders as order_service
 import payments
 import pricing
@@ -25,8 +29,11 @@ from db import get_db
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("sadhana")
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+
 app = Flask(__name__)
 app.secret_key = config.SECRET_KEY
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 60 * 60 * 24 * 7
 # Behind a reverse proxy (Render, Railway, nginx, Cloudflare) so request.remote_addr is the real client.
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
@@ -39,67 +46,124 @@ oauth.register(
     client_kwargs={'scope': 'openid email profile'},
 )
 
-
-# =====================================================================
-# Currency display (Phase 3)
-# =====================================================================
-def display_currency():
-    if "display_currency" not in g:
-        cur_code = session.get("currency")
-        if cur_code not in config.SUPPORTED_CURRENCIES:
-            # Cloudflare (and some hosts) send the visitor's country in a header.
-            country = request.headers.get("CF-IPCountry") or request.headers.get("X-Country-Code")
-            cur_code = (pricing.display_currency_for_country(country.upper())
-                        if country and country.upper() != "XX" else "INR")
-        rate = Decimal(1)
-        if cur_code != "INR":
-            conn = get_db()
-            c = conn.cursor()
-            try:
-                rate = pricing.get_rate(c, cur_code)
-            except pricing.QuoteError:
-                cur_code = "INR"
-            finally:
-                c.close()
-                conn.close()
-        g.display_currency, g.display_rate = cur_code, rate
-    return g.display_currency, g.display_rate
-
-
-@app.template_filter("price")
-def price_filter(amount_inr):
-    """{{ product.price|price }} -> '₹199.00' or '$2.25' in the visitor's currency."""
-    code, rate = display_currency()
-    return pricing.format_money(Decimal(str(amount_inr or 0)) * rate, code)
-
-
-@app.context_processor
-def inject_globals():
-    code, _ = display_currency()
-    return {"display_currency": code, "supported_currencies": config.SUPPORTED_CURRENCIES,
-            "store_name": config.STORE_NAME, "csrf_token": csrf_token}
-
-
-@app.route("/set_currency/<code>")
-def set_currency(code):
-    if code.upper() in config.SUPPORTED_CURRENCIES:
-        session["currency"] = code.upper()
-    return redirect(request.referrer or url_for("products_page"))
+STATUS_LABELS = {"pending_payment": "Pending payment", "paid": "Paid", "shipped": "Shipped",
+                 "delivered": "Delivered", "cancelled": "Cancelled", "placed": "Placed"}
+STATUS_TONE = {"pending_payment": "amber", "paid": "blue", "shipped": "blue", "delivered": "green",
+               "cancelled": "red"}
 
 
 # =====================================================================
-# Small security helpers
+# Template helpers
 # =====================================================================
+@app.template_filter("inr")
+def inr_filter(amount):
+    """{{ 1234|inr }} -> ₹1,234 (Indian grouping)."""
+    try:
+        return pricing.format_money(Decimal(str(amount or 0)), "INR")
+    except InvalidOperation:
+        return "₹0"
+
+
+@app.template_filter("money")
+def money_filter(amount, currency="INR"):
+    return pricing.format_money(Decimal(str(amount or 0)), currency or "INR")
+
+
+@app.template_filter("status_label")
+def status_label(status):
+    return STATUS_LABELS.get(status or "", (status or "").replace("_", " ").capitalize())
+
+
+@app.template_filter("status_tone")
+def status_tone(status):
+    return STATUS_TONE.get(status or "", "neutral")
+
+
+@app.template_filter("dt")
+def dt_filter(value, fmt="%d %b %Y"):
+    return value.strftime(fmt).lstrip("0") if value else ""
+
+
+def image_url(path):
+    """Return the URL if the file exists under static/, else None (template shows a placeholder)."""
+    if not path:
+        return None
+    if path.startswith(("http://", "https://")):
+        return path
+    rel = path if path.startswith("/static/") else "/static/images/" + path
+    return rel if os.path.exists(os.path.join(HERE, rel.lstrip("/"))) else None
+
+
 def csrf_token():
     if "csrf" not in session:
         session["csrf"] = secrets.token_urlsafe(24)
     return session["csrf"]
 
 
+def cart_items():
+    return session.get("cart", [])
+
+
+def current_customer():
+    """The logged-in customer's row (cached per request) or None."""
+    if "customer" not in g:
+        g.customer = None
+        if session.get("user"):
+            conn = get_db()
+            cur = conn.cursor(dictionary=True)
+            cur.execute("SELECT * FROM customers WHERE email=%s", (session["user"],))
+            g.customer = cur.fetchone()
+            cur.close()
+            conn.close()
+    return g.customer
+
+
+def wishlist_ids():
+    if "wishlist_ids" not in g:
+        g.wishlist_ids = set()
+        cust = current_customer()
+        if cust:
+            conn = get_db()
+            cur = conn.cursor()
+            cur.execute("SELECT product_id FROM wishlist WHERE customer_id=%s", (cust["customer_id"],))
+            g.wishlist_ids = {r[0] for r in cur.fetchall()}
+            cur.close()
+            conn.close()
+    return g.wishlist_ids
+
+
+@app.context_processor
+def inject_globals():
+    return {
+        "store_name": config.STORE_NAME,
+        "csrf_token": csrf_token,
+        "image_url": image_url,
+        "cart_count": sum(int(i.get("qty", 1)) for i in cart_items()),
+        "wishlist_ids": wishlist_ids,
+        "logged_in": bool(session.get("user")),
+        "user_name": session.get("user_fullname") or "",
+        "is_admin": bool(session.get("admin")),
+        "free_shipping_above": config.FREE_SHIPPING_ABOVE_INR,
+        "google_login": bool(os.environ.get("GOOGLE_CLIENT_ID")),
+        "content": content,
+    }
+
+
+# =====================================================================
+# Security helpers
+# =====================================================================
 def check_csrf():
     sent = request.form.get("csrf") or request.headers.get("X-CSRF-Token") or ""
     if not hmac.compare_digest(sent, session.get("csrf", "")):
-        abort(400, "Invalid or expired form. Please reload the page.")
+        abort(400, "Your session expired. Please reload the page and try again.")
+
+
+@app.before_request
+def csrf_protect():
+    # Every HTML form POST must carry the session's CSRF token. JSON endpoints are safe
+    # (browsers can't send application/json cross-site without CORS) and webhooks are signed.
+    if request.method == "POST" and not request.path.startswith("/webhook/") and not request.is_json:
+        check_csrf()
 
 
 _rate_hits = defaultdict(deque)
@@ -121,65 +185,77 @@ def require_admin():
         abort(redirect(url_for("admin_login")))
 
 
+def login_required(view):
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        if not current_customer():
+            return redirect(url_for("login", next=request.path))
+        return view(*args, **kwargs)
+    return wrapper
+
+
+def _int(value, default=None):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
 # =====================================================================
-# Store pages (existing)
+# Store pages
 # =====================================================================
 @app.route("/")
 def home():
-    return render_template("index.html")
+    stats_db = catalog.store_stats()
+    stats = []
+    for s in content.STATS:
+        value = s.get("value") if s.get("key") is None else stats_db.get(s["key"], 0)
+        stats.append({**s, "value": value})
+    return render_template(
+        "home.html",
+        categories=catalog.categories(),
+        featured=catalog.featured(8),
+        testimonials=catalog.testimonials(6),
+        stats=stats,
+    )
 
 
 @app.route("/products")
 def products_page():
-    conn = get_db()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT * FROM products")
-    products = cursor.fetchall()
-    cursor.close()
-    conn.close()
+    q = (request.args.get("q") or "").strip()[:100]
+    cats = [c for c in request.args.getlist("category") if c]
+    min_price = _int(request.args.get("min"))
+    max_price = _int(request.args.get("max"))
+    min_rating = _int(request.args.get("rating"))
+    in_stock = request.args.get("stock") == "1"
+    sort = request.args.get("sort") if request.args.get("sort") in catalog.SORTS else "featured"
+    result = catalog.list_products(q, cats, min_price, max_price, min_rating, in_stock, sort,
+                                   _int(request.args.get("page"), 1))
+    args = request.args.to_dict(flat=False)
+    args.pop("page", None)
+    return render_template(
+        "products.html", result=result, products=result["items"], categories=catalog.categories(),
+        q=q, selected=cats, min_price=min_price, max_price=max_price, min_rating=min_rating,
+        in_stock=in_stock, sort=sort, sorts=catalog.SORTS, base_args=args,
+        active_filters=bool(q or cats or min_price or max_price or min_rating or in_stock),
+    )
 
-    mapped = [{
-        'product_id': p.get('product_id'),
-        'name': p.get('product_name') or p.get('name'),
-        'desc': p.get('description') or p.get('desc') or 'Our pure natural honey.',
-        'price': p.get('price') or 0,
-        'image': p.get('image') or '/static/sidehon.jpeg'
-    } for p in products]
 
-    if not mapped:
-        mapped = [{'product_id': 0, 'name': 'Sample Honey', 'desc': 'Pure natural honey (demo item).',
-                   'price': '199.00', 'image': '/static/sidehon.jpeg'}]
-
-    return render_template("products.html", products=mapped)
+@app.route("/product/<slug>")
+def product_detail(slug):
+    product = catalog.get_product(slug)
+    if not product or not product.get("is_active", 1):
+        abort(404)
+    return render_template("product.html", product=product, similar=catalog.similar(product))
 
 
 @app.route("/order/<int:product_id>")
 def order_page(product_id):
-    conn = get_db()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT * FROM products WHERE product_id=%s", (product_id,))
-    product = cursor.fetchone()
-    cursor.execute("""
-        SELECT r.*, c.name
-        FROM reviews r
-        JOIN customers c ON r.customer_id = c.customer_id
-        WHERE r.product_id=%s
-        ORDER BY r.review_date DESC
-    """, (product_id,))
-    reviews = cursor.fetchall()
-    cursor.close()
-    conn.close()
-
+    """Old product URL: keep links working."""
+    product = catalog.get_product(str(product_id))
     if not product:
-        if product_id == 0:
-            product = {'product_id': 0, 'name': 'Sample Honey', 'desc': 'Pure natural honey (demo item).',
-                       'price': '199.00', 'image': '/static/sidehon.jpeg'}
-        else:
-            abort(404)
-    product.setdefault('name', product.get('product_name'))
-    product.setdefault('desc', product.get('description'))
-
-    return render_template("order.html", product=product, reviews=reviews)
+        abort(404)
+    return redirect(url_for("product_detail", slug=product["slug"]), code=301)
 
 
 @app.route("/about")
@@ -187,75 +263,151 @@ def about():
     return render_template("about.html")
 
 
+@app.get("/api/delivery-estimate")
+def delivery_estimate():
+    return jsonify(catalog.delivery_estimate(request.args.get("pincode")))
+
+
+@app.post("/newsletter")
+def newsletter():
+    email = (request.form.get("email") or "").strip().lower()[:255]
+    if not order_service.EMAIL_RE.match(email):
+        flash("Please enter a valid email address.", "error")
+    else:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("INSERT IGNORE INTO newsletter (email) VALUES (%s)", (email,))
+        conn.commit()
+        cur.close()
+        conn.close()
+        flash("Thank you. You're on the list for new harvests and offers.", "success")
+    return redirect((request.referrer or url_for("home")) + "#newsletter")
+
+
 # =====================================================================
-# Cart (session based, unchanged behaviour)
+# Cart (session based)
 # =====================================================================
-def _cart_products(cart_items):
-    conn = get_db()
-    cursor = conn.cursor(dictionary=True)
-    products, total = [], 0
-    for item in cart_items:
-        cursor.execute("SELECT * FROM products WHERE product_id=%s", (item["product_id"],))
-        p = cursor.fetchone()
-        if p:
-            p["qty"] = item["qty"]
-            p["subtotal"] = float(p["price"]) * item["qty"]
-            total += p["subtotal"]
-            products.append(p)
-    cursor.close()
-    conn.close()
-    return products, total
+def _cart_add(product_id, qty):
+    qty = max(1, min(int(qty), 50))
+    cart = session.setdefault("cart", [])
+    for item in cart:
+        if item["product_id"] == product_id:
+            item["qty"] = min(50, item["qty"] + qty)
+            break
+    else:
+        cart.append({"product_id": product_id, "qty": qty})
+    session.modified = True
+
+
+def _cart_view():
+    items = cart_items()
+    products = {p["product_id"]: p for p in catalog.products_by_ids([i["product_id"] for i in items])}
+    lines, total = [], Decimal(0)
+    for idx, item in enumerate(items):
+        p = products.get(item["product_id"])
+        if not p:
+            continue
+        line_total = p["price"] * item["qty"]
+        total += line_total
+        lines.append({"index": idx, "product": p, "qty": item["qty"], "line_total": line_total})
+    return lines, total
 
 
 @app.route("/add_to_cart/<int:product_id>/<int:qty>")
 def add_to_cart(product_id, qty):
-    session.setdefault("cart", []).append({"product_id": product_id, "qty": max(1, min(qty, 50))})
-    session.modified = True
+    _cart_add(product_id, qty)
+    return redirect(url_for("cart"))
+
+
+@app.post("/cart/add")
+def cart_add():
+    pid = _int(request.form.get("product_id"))
+    if pid is None:
+        abort(400)
+    qty = _int(request.form.get("qty"), 1)
+    if request.form.get("buy_now"):
+        session["cart"] = []
+        _cart_add(pid, qty)
+        return redirect(url_for("checkout_page"))
+    _cart_add(pid, qty)
+    flash("Added to your cart.", "success")
+    return redirect(request.form.get("next") or request.referrer or url_for("cart"))
+
+
+@app.post("/cart/update")
+def cart_update():
+    idx, qty = _int(request.form.get("index"), -1), _int(request.form.get("qty"), 1)
+    cart = cart_items()
+    if 0 <= idx < len(cart):
+        if qty <= 0:
+            cart.pop(idx)
+        else:
+            cart[idx]["qty"] = min(qty, 50)
+        session["cart"] = cart
+        session.modified = True
     return redirect(url_for("cart"))
 
 
 @app.route("/buy_now/<int:product_id>/<int:qty>")
 @app.route("/checkout/<int:product_id>/<int:qty>")
 def buy_now(product_id, qty):
-    session["cart"] = [{"product_id": product_id, "qty": max(1, min(qty, 50))}]
-    session.modified = True
+    session["cart"] = []
+    _cart_add(product_id, qty)
     return redirect(url_for("checkout_page"))
 
 
 @app.route("/cart")
 def cart():
-    products, total = _cart_products(session.get("cart", []))
-    return render_template("cart.html", products=products, total=total)
+    lines, total = _cart_view()
+    shipping = Decimal(0) if total >= config.FREE_SHIPPING_ABOVE_INR else config.DOMESTIC_SHIPPING_INR
+    return render_template("cart.html", lines=lines, total=total, shipping=shipping,
+                           to_free=max(Decimal(0), config.FREE_SHIPPING_ABOVE_INR - total),
+                           suggestions=catalog.featured(4) if not lines else [])
 
 
 @app.route("/remove_from_cart/<int:index>")
 def remove_from_cart(index):
-    cart_items = session.get("cart", [])
-    if 0 <= index < len(cart_items):
-        cart_items.pop(index)
-    session["cart"] = cart_items
+    cart = cart_items()
+    if 0 <= index < len(cart):
+        cart.pop(index)
+    session["cart"] = cart
     session.modified = True
     return redirect(url_for("cart"))
 
 
 # =====================================================================
-# PHASE 1: checkout -> save order -> WhatsApp alert to owner
+# Checkout -> save order -> WhatsApp alerts
 # =====================================================================
 @app.get("/checkout")
 def checkout_page():
-    cart_items = session.get("cart", [])
-    if not cart_items:
+    if not cart_items():
         return redirect(url_for("cart"))
-    products, _ = _cart_products(cart_items)
-    code, _ = display_currency()
+    lines, _ = _cart_view()
+    cust = current_customer()
+    address = None
+    if cust:
+        conn = get_db()
+        cur = conn.cursor(dictionary=True)
+        cur.execute("SELECT * FROM addresses WHERE customer_id=%s ORDER BY is_default DESC, address_id DESC LIMIT 1",
+                    (cust["customer_id"],))
+        address = cur.fetchone()
+        cur.close()
+        conn.close()
     return render_template(
         "checkout.html",
-        products=products,
-        cart_json=[{"product_id": i["product_id"], "qty": i["qty"]} for i in cart_items],
+        lines=lines,
+        cart_json=[{"product_id": i["product_id"], "qty": i["qty"]} for i in cart_items()],
         countries=pricing.COUNTRIES if config.INTERNATIONAL_ENABLED else pricing.COUNTRIES[:1],
-        preferred_currency=code,
-        prefill_name=session.get("user_fullname") or "",
-        prefill_email=session.get("user") or "",
+        delivery_options=pricing.DELIVERY_OPTIONS,
+        express_fee=config.EXPRESS_SHIPPING_INR, standard_fee=config.DOMESTIC_SHIPPING_INR,
+        prefill={
+            "name": (address or {}).get("name") or (cust or {}).get("name") or "",
+            "email": (cust or {}).get("email") or "",
+            "phone": ((address or {}).get("phone_e164") or (cust or {}).get("phone_e164") or ""),
+            "address": (address or {}).get("line1", ""), "city": (address or {}).get("city", ""),
+            "state": (address or {}).get("state", ""), "postal_code": (address or {}).get("postal_code", ""),
+            "country": (address or {}).get("country", "IN"),
+        },
     )
 
 
@@ -265,7 +417,8 @@ def checkout_quote():
     conn = get_db()
     cur = conn.cursor()
     try:
-        q = pricing.quote(cur, data.get("items"), data.get("country"), data.get("currency"))
+        q = pricing.quote(cur, data.get("items"), data.get("country"), data.get("currency"),
+                          data.get("delivery") or "standard")
         return jsonify({"ok": True, "quote": pricing.quote_to_json(q)})
     except pricing.QuoteError as e:
         return jsonify({"ok": False, "error": str(e)}), 400
@@ -277,8 +430,8 @@ def checkout_quote():
 @app.post("/checkout")
 def checkout_submit():
     """JSON in: {"customer": {name, dial_code, phone, email, address, city, state, postal_code,
-                              country, wa_consent, lang}, "items": [{product_id, qty}], "currency"}
-    JSON out: {"ok": true, "order_id": "SAD1042", "pay_url": ..., ...}"""
+                              country, wa_consent, lang}, "items": [{product_id, qty}], "delivery"}
+    JSON out: {"ok": true, "order_id": "SAD1042", "pay_url": ..., "success_url": ...}"""
     if not request.is_json:
         return jsonify({"ok": False, "error": "Expected JSON"}), 415
     ip = request.remote_addr or "unknown"
@@ -305,13 +458,11 @@ def checkout_submit():
         "total": order["total_fmt"],
         "currency": order["currency"],
         "pay_url": url_for("pay_page", token=order["pay_token"], _external=True),
+        "success_url": url_for("order_success", token=order["pay_token"]),
         "whatsapp_sent": bool(wa_customer and wa_customer.get("ok")),
     }), 201
 
 
-# =====================================================================
-# PHASE 2: pay page (UPI / Stripe / PayPal), webhooks, admin mark-paid
-# =====================================================================
 def _order_or_404(token):
     order = order_service.load_order(pay_token=token)
     if not order:
@@ -319,6 +470,16 @@ def _order_or_404(token):
     return order
 
 
+@app.get("/order-success/<token>")
+def order_success(token):
+    order = _order_or_404(token)
+    return render_template("order_success.html", order=order,
+                           fmt=lambda v: pricing.format_money(v, order["currency"]))
+
+
+# =====================================================================
+# Payment page (UPI / Stripe / PayPal), tracking, webhooks
+# =====================================================================
 @app.get("/pay/<token>")
 def pay_page(token):
     order = _order_or_404(token)
@@ -329,7 +490,7 @@ def pay_page(token):
         qr = Markup(svg) if svg else None
     return render_template(
         "pay.html", order=order, upi_link=upi, upi_qr=qr, upi_vpa=config.UPI_VPA,
-        intl_provider=config.INTL_PROVIDER,
+        intl_provider=config.INTL_PROVIDER, card_enabled=bool(config.STRIPE_SECRET_KEY),
         just_paid=request.args.get("status") == "success",
         cancelled=request.args.get("status") == "cancelled",
         error=request.args.get("error"),
@@ -355,20 +516,23 @@ def pay_submit_utr(token):
 
 @app.post("/pay/<token>/start")
 def pay_start(token):
-    """International: create a Stripe Checkout Session / PayPal order on demand and redirect."""
+    """Card / international: create a Stripe Checkout Session or PayPal order and redirect."""
     order = _order_or_404(token)
-    if order["order_status"] != "pending_payment" or order["currency"] == "INR":
+    if order["order_status"] != "pending_payment":
+        return redirect(url_for("pay_page", token=token))
+    use_paypal = config.INTL_PROVIDER == "paypal" and order["currency"] != "INR"
+    if order["currency"] == "INR" and not config.STRIPE_SECRET_KEY:
         return redirect(url_for("pay_page", token=token))
     back = url_for("pay_page", token=token, _external=True)
     try:
-        if config.INTL_PROVIDER == "paypal":
+        if use_paypal:
             provider_id, url = payments.paypal_checkout_url(
                 order, url_for("paypal_return", token=token, _external=True), back + "?status=cancelled")
         else:
             provider_id, url = payments.stripe_checkout_url(
                 order, back + "?status=success", back + "?status=cancelled")
     except Exception:
-        log.exception("could not start %s payment for %s", config.INTL_PROVIDER, order["order_code"])
+        log.exception("could not start payment for %s", order["order_code"])
         return redirect(url_for("pay_page", token=token, error="provider"))
 
     conn = get_db()
@@ -396,12 +560,32 @@ def paypal_return(token):
     return redirect(url_for("pay_page", token=token, error="provider"))
 
 
+TIMELINE = [("pending_payment", "Order placed", "bi-receipt"), ("paid", "Payment received", "bi-credit-card-2-front"),
+            ("shipped", "Shipped", "bi-truck"), ("delivered", "Delivered", "bi-house-check")]
+
+
+def timeline_for(order):
+    seen = {e["status"]: e for e in order.get("events", [])}
+    steps, reached = [], True
+    rank = {s: i for i, (s, _, _) in enumerate(TIMELINE)}
+    current = rank.get(order["order_status"], -1)
+    for i, (status, label, icon) in enumerate(TIMELINE):
+        ev = seen.get(status)
+        when = ev["created_at"] if ev else {"pending_payment": order.get("created_at"), "paid": order.get("paid_at"),
+                                             "shipped": order.get("shipped_at"),
+                                             "delivered": order.get("delivered_at")}.get(status)
+        done = i <= current
+        steps.append({"status": status, "label": label, "icon": icon, "done": done, "when": when if done else None,
+                      "note": ev["note"] if ev else None, "current": i == current})
+        reached = reached and done
+    return steps
+
+
 @app.get("/track/<token>")
 def track(token):
     order = _order_or_404(token)
-    if order.get("tracking_url"):
-        return redirect(order["tracking_url"])
-    return redirect(url_for("pay_page", token=token))
+    return render_template("track.html", order=order, steps=timeline_for(order),
+                           fmt=lambda v: pricing.format_money(v, order["currency"]))
 
 
 @app.post("/webhook/stripe")
@@ -488,129 +672,57 @@ def whatsapp_webhook():
 
 
 # =====================================================================
-# Admin
+# Accounts
 # =====================================================================
-@app.route("/admin", methods=["GET", "POST"])
-def admin_login():
-    if session.get("admin"):
-        return redirect(url_for("admin_orders"))
-    error = None
-    if request.method == "POST":
-        if not config.ADMIN_PASSWORD:
-            error = "Admin login is disabled: set ADMIN_PASSWORD in the environment."
-        elif (hmac.compare_digest(request.form.get("username", ""), config.ADMIN_USERNAME)
-              and hmac.compare_digest(request.form.get("password", ""), config.ADMIN_PASSWORD)):
-            session["admin"] = True
-            return redirect(url_for("admin_orders"))
-        else:
-            error = "Invalid username or password"
-    return render_template("admin_login.html", error=error)
+def _safe_next(target):
+    return target if target and target.startswith("/") and not target.startswith("//") else url_for("dashboard")
 
 
-@app.route("/admin/orders")
-def admin_orders():
-    require_admin()
-    status = request.args.get("status", "")
-    conn = get_db()
-    cursor = conn.cursor(dictionary=True)
-    where, params = "", ()
-    if status:
-        where, params = "WHERE o.order_status=%s", (status,)
-    cursor.execute(f"""
-        SELECT o.*, c.name AS account_name, c.phone AS legacy_phone, c.address AS legacy_address,
-               GROUP_CONCAT(CONCAT(COALESCE(oi.product_name, p.product_name), ' x', oi.quantity)
-                            ORDER BY oi.order_item_id SEPARATOR ', ') AS items,
-               (SELECT CONCAT(m.template, ': ', m.status) FROM whatsapp_messages m
-                 WHERE m.order_id = o.order_id ORDER BY m.id DESC LIMIT 1) AS last_wa
-        FROM orders o
-        LEFT JOIN customers c ON o.customer_id = c.customer_id
-        LEFT JOIN order_items oi ON oi.order_id = o.order_id
-        LEFT JOIN products p ON p.product_id = oi.product_id
-        {where}
-        GROUP BY o.order_id
-        ORDER BY o.order_id DESC
-        LIMIT 200
-    """, params)
-    rows = cursor.fetchall()
-    cursor.close()
-    conn.close()
-    for r in rows:
-        r["total_fmt"] = pricing.format_money(r.get("total") or 0, r.get("currency") or "INR")
-    return render_template("admin_orders.html", orders=rows, status=status,
-                           message=request.args.get("msg"))
-
-
-@app.post("/admin/orders/<int:order_id>/mark_paid")
-def admin_mark_paid(order_id):
-    require_admin()
-    check_csrf()
-    method = request.form.get("method", "upi")
-    if method not in ("upi", "bank", "cash", "stripe", "paypal"):
-        method = "upi"
-    ref = (request.form.get("ref") or "").strip()[:255] or None
-    changed = order_service.mark_paid(order_id, method, ref)
-    return redirect(url_for("admin_orders", msg="Marked paid, WhatsApp receipts sent." if changed
-                            else "Order was not pending payment, nothing changed."))
-
-
-@app.post("/admin/orders/<int:order_id>/mark_shipped")
-def admin_mark_shipped(order_id):
-    require_admin()
-    check_csrf()
-    courier = (request.form.get("courier") or "").strip()[:100]
-    tracking_url = (request.form.get("tracking_url") or "").strip()[:500]
-    if tracking_url and not tracking_url.startswith(("https://", "http://")):
-        return redirect(url_for("admin_orders", msg="Tracking link must start with https://"))
-    changed = order_service.mark_shipped(order_id, courier, tracking_url or None)
-    return redirect(url_for("admin_orders", msg="Marked shipped, customer notified." if changed
-                            else "Only paid orders can be marked shipped."))
-
-
-@app.route("/admin/logout")
-def admin_logout():
-    session.pop("admin", None)
-    return redirect(url_for("admin_login"))
-
-
-# =====================================================================
-# Accounts (existing)
-# =====================================================================
 @app.route("/signup", methods=["GET", "POST"])
 def signup():
     if session.get("user"):
         return redirect(url_for("dashboard"))
     error = None
+    form = request.form
     if request.method == "POST":
-        username = request.form.get("username")
-        password = request.form.get("password")
-        first_name = request.form.get("first_name")
-        last_name = request.form.get("last_name") or ""
-        email = request.form.get("email")
+        username = (form.get("username") or "").strip()
+        password = form.get("password") or ""
+        first_name = (form.get("first_name") or "").strip()
+        last_name = (form.get("last_name") or "").strip()
+        email = (form.get("email") or "").strip().lower()
         if not (username and password and first_name and email):
-            error = "All fields required"
+            error = "Please fill in all the fields."
+        elif not order_service.EMAIL_RE.match(email):
+            error = "Please enter a valid email address."
+        elif len(password) < 8:
+            error = "Use at least 8 characters for your password."
         else:
             conn = get_db()
             cursor = conn.cursor()
             try:
-                cursor.execute("SELECT customer_id FROM customers WHERE username=%s OR email=%s",
+                cursor.execute("SELECT customer_id, password FROM customers WHERE username=%s OR email=%s",
                                (username, email))
-                if cursor.fetchone():
-                    error = "Username or email already registered"
+                existing = cursor.fetchone()
+                full_name = (first_name + " " + last_name).strip()
+                if existing and existing[1]:
+                    error = "That username or email is already registered. Try signing in."
+                elif existing:
+                    # A guest who ordered before: attach the account to their customer record.
+                    cursor.execute("UPDATE customers SET name=%s, email=%s, username=%s, password=%s WHERE customer_id=%s",
+                                   (full_name, email, username, generate_password_hash(password), existing[0]))
                 else:
                     cursor.execute(
                         "INSERT INTO customers (name, email, username, password) VALUES (%s, %s, %s, %s)",
-                        ((first_name + " " + last_name).strip(), email, username,
-                         generate_password_hash(password)))
+                        (full_name, email, username, generate_password_hash(password)))
+                if not error:
                     conn.commit()
                     session["user"] = email
-                    session["user_fullname"] = (first_name + " " + last_name).strip()
-                    return redirect(url_for("dashboard"))
-            except Exception as e:
-                error = f"Error: {str(e)}"
+                    session["user_fullname"] = full_name
+                    return redirect(_safe_next(request.args.get("next")))
             finally:
                 cursor.close()
                 conn.close()
-    return render_template("signup.html", error=error)
+    return render_template("auth/register.html", error=error, form=form)
 
 
 @app.route("/login", methods=["GET", "POST"])
@@ -619,20 +731,23 @@ def login():
         return redirect(url_for("dashboard"))
     error = None
     if request.method == "POST":
-        credential = request.form.get("username")
-        password = request.form.get("password")
-        conn = get_db()
-        cursor = conn.cursor(dictionary=True)
-        cursor.execute("SELECT * FROM customers WHERE username=%s OR email=%s", (credential, credential))
-        user = cursor.fetchone()
-        cursor.close()
-        conn.close()
-        if user and user.get("password") and check_password_hash(user["password"], password):
-            session["user"] = user["email"]
-            session["user_fullname"] = user["name"]
-            return redirect(url_for("dashboard"))
-        error = "Invalid username/email or password"
-    return render_template("login.html", error=error)
+        credential = (request.form.get("username") or "").strip()
+        password = request.form.get("password") or ""
+        if rate_limited(f"login:{request.remote_addr}", 10, 300):
+            error = "Too many attempts. Please wait a few minutes."
+        else:
+            conn = get_db()
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute("SELECT * FROM customers WHERE username=%s OR email=%s", (credential, credential.lower()))
+            user = cursor.fetchone()
+            cursor.close()
+            conn.close()
+            if user and user.get("password") and check_password_hash(user["password"], password):
+                session["user"] = user["email"]
+                session["user_fullname"] = user["name"]
+                return redirect(_safe_next(request.args.get("next")))
+            error = "That email/username and password don't match."
+    return render_template("auth/login.html", error=error)
 
 
 @app.route("/logout")
@@ -651,7 +766,6 @@ def login_google():
 @app.route('/authorize/google')
 def authorize_google():
     token = oauth.google.authorize_access_token()
-    user_info = None
     try:
         user_info = oauth.google.parse_id_token(token)
     except Exception:
@@ -659,105 +773,449 @@ def authorize_google():
             user_info = oauth.google.get('userinfo').json()
         except Exception:
             user_info = {}
-
     email = user_info.get('email')
-    given = user_info.get('given_name') or ''
-    family = user_info.get('family_name') or ''
-
+    if not email:
+        abort(400)
+    full_name = ((user_info.get('given_name') or '') + " " + (user_info.get('family_name') or '')).strip()
     conn = get_db()
     cursor = conn.cursor(dictionary=True)
     cursor.execute("SELECT * FROM customers WHERE email=%s", (email,))
     if not cursor.fetchone():
-        cursor.execute("INSERT INTO customers(name, email) VALUES(%s, %s)", ((given + " " + family).strip(), email))
+        cursor.execute("INSERT INTO customers(name, email) VALUES(%s, %s)", (full_name, email))
         conn.commit()
     session['user'] = email
-    session['user_fullname'] = (given + " " + family).strip()
+    session['user_fullname'] = full_name
     cursor.close()
     conn.close()
     return redirect(url_for('dashboard'))
 
 
-@app.route("/dashboard")
-def dashboard():
-    if not session.get("user"):
-        return redirect(url_for("login"))
+def _customer_orders(customer_id, limit=None):
     conn = get_db()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT * FROM customers WHERE email=%s", (session["user"],))
-    customer = cursor.fetchone()
-    if not customer:
-        cursor.close()
-        conn.close()
-        return redirect(url_for("logout"))
-    customer_id = customer["customer_id"]
-
-    cursor.execute("""
-        SELECT o.order_id, o.order_code, o.order_status, o.pay_token, o.currency,
-               oi.product_id, COALESCE(oi.product_name, p.product_name) AS product_name,
-               oi.price_per_unit AS price, p.image
+    cur = conn.cursor(dictionary=True)
+    cur.execute(f"""
+        SELECT o.*, COUNT(oi.order_item_id) AS item_count,
+               GROUP_CONCAT(COALESCE(oi.product_name, p.product_name) ORDER BY oi.order_item_id SEPARATOR ', ') AS items,
+               MIN(p.image) AS image
         FROM orders o
-        JOIN order_items oi ON o.order_id = oi.order_id
-        LEFT JOIN products p ON oi.product_id = p.product_id
-        WHERE o.customer_id=%s
-        ORDER BY o.order_id DESC
-    """, (customer_id,))
-    orders = cursor.fetchall()
-
-    cursor.execute("""
-        SELECT r.*, c.name AS customer_name, p.product_name
-        FROM reviews r
-        JOIN customers c ON r.customer_id = c.customer_id
-        JOIN products p ON r.product_id = p.product_id
-        WHERE r.customer_id=%s
-        ORDER BY r.review_date DESC
-    """, (customer_id,))
-    reviews = cursor.fetchall()
-    cursor.execute("SELECT COUNT(*) AS total_reviews FROM reviews WHERE customer_id=%s", (customer_id,))
-    review_data = cursor.fetchone()
-    cursor.close()
+        LEFT JOIN order_items oi ON oi.order_id = o.order_id
+        LEFT JOIN products p ON p.product_id = oi.product_id
+        WHERE o.customer_id=%s GROUP BY o.order_id ORDER BY o.order_id DESC {'LIMIT %s' if limit else ''}""",
+                (customer_id, limit) if limit else (customer_id,))
+    rows = cur.fetchall()
+    cur.close()
     conn.close()
+    return rows
 
-    delivered = [o for o in orders if (o["order_status"] or "").lower() == "delivered"]
-    return render_template(
-        "dashboard.html", customer=customer, orders=orders, reviews=reviews,
-        total_orders=len(orders), delivered_orders=len(delivered),
-        upcoming_orders=len(orders) - len(delivered), total_reviews=review_data["total_reviews"])
+
+@app.route("/dashboard")
+@login_required
+def dashboard():
+    cust = current_customer()
+    orders = _customer_orders(cust["customer_id"])
+    delivered = sum(1 for o in orders if o["order_status"] == "delivered")
+    in_transit = sum(1 for o in orders if o["order_status"] in ("paid", "shipped"))
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT COUNT(*) FROM reviews WHERE customer_id=%s", (cust["customer_id"],))
+    reviews = cur.fetchone()[0]
+    cur.close()
+    conn.close()
+    stats = [(len(orders), "Orders placed"), (in_transit, "On the way"), (delivered, "Delivered"),
+             (len(wishlist_ids()), "In wishlist")]
+    return render_template("account/dashboard.html", customer=cust, orders=orders[:4], stats=stats,
+                           reviews=reviews, active="dashboard")
+
+
+@app.route("/account/orders")
+@login_required
+def account_orders():
+    return render_template("account/orders.html", orders=_customer_orders(current_customer()["customer_id"]),
+                           active="orders")
+
+
+@app.route("/account/orders/<code>")
+@login_required
+def account_order_detail(code):
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT order_id FROM orders WHERE order_code=%s AND customer_id=%s",
+                (code, current_customer()["customer_id"]))
+    row = cur.fetchone()
+    cur.close()
+    conn.close()
+    if not row:
+        abort(404)
+    order = order_service.load_order(row[0])
+    return render_template("account/order_detail.html", order=order, steps=timeline_for(order), active="orders",
+                           fmt=lambda v: pricing.format_money(v, order["currency"]))
+
+
+@app.route("/account/addresses", methods=["GET", "POST"])
+@login_required
+def account_addresses():
+    cust = current_customer()
+    error = None
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    try:
+        if request.method == "POST":
+            f = request.form
+            try:
+                phone = order_service.normalize_phone(f.get("dial_code") or "+91", f.get("phone"))
+                fields = [(f.get(k) or "").strip() for k in ("name", "line1", "city", "state", "postal_code")]
+                if not all(fields[i] for i in (0, 1, 2, 4)):
+                    raise order_service.OrderError("Please fill in name, address, city and PIN code.")
+                cur.execute("SELECT COUNT(*) AS n FROM addresses WHERE customer_id=%s", (cust["customer_id"],))
+                first = cur.fetchone()["n"] == 0
+                cur.execute(
+                    "INSERT INTO addresses (customer_id, label, name, phone_e164, line1, city, state, postal_code, is_default) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (cust["customer_id"], (f.get("label") or "Home")[:30], fields[0][:100], phone, fields[1][:500],
+                     fields[2][:100], fields[3][:100], fields[4][:20], int(first)))
+                conn.commit()
+                flash("Address saved.", "success")
+                return redirect(url_for("account_addresses"))
+            except order_service.OrderError as e:
+                error = str(e)
+        cur.execute("SELECT * FROM addresses WHERE customer_id=%s ORDER BY is_default DESC, address_id DESC",
+                    (cust["customer_id"],))
+        addresses = cur.fetchall()
+    finally:
+        cur.close()
+        conn.close()
+    return render_template("account/addresses.html", addresses=addresses, error=error, form=request.form,
+                           active="addresses", countries=pricing.COUNTRIES)
+
+
+@app.post("/account/addresses/<int:address_id>/<action>")
+@login_required
+def account_address_action(address_id, action):
+    cid = current_customer()["customer_id"]
+    conn = get_db()
+    cur = conn.cursor()
+    if action == "delete":
+        cur.execute("DELETE FROM addresses WHERE address_id=%s AND customer_id=%s", (address_id, cid))
+    elif action == "default":
+        cur.execute("UPDATE addresses SET is_default=(address_id=%s) WHERE customer_id=%s", (address_id, cid))
+    conn.commit()
+    cur.close()
+    conn.close()
+    return redirect(url_for("account_addresses"))
+
+
+@app.route("/account/wishlist")
+@login_required
+def account_wishlist():
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT product_id FROM wishlist WHERE customer_id=%s ORDER BY created_at DESC",
+                (current_customer()["customer_id"],))
+    ids = [r[0] for r in cur.fetchall()]
+    cur.close()
+    conn.close()
+    return render_template("account/wishlist.html", products=catalog.products_by_ids(ids), active="wishlist")
+
+
+@app.post("/wishlist/toggle/<int:product_id>")
+def wishlist_toggle(product_id):
+    cust = current_customer()
+    if not cust:
+        flash("Sign in to save products to your wishlist.", "info")
+        return redirect(url_for("login", next=request.referrer and request.referrer.replace(request.host_url, "/")))
+    conn = get_db()
+    cur = conn.cursor()
+    if product_id in wishlist_ids():
+        cur.execute("DELETE FROM wishlist WHERE customer_id=%s AND product_id=%s", (cust["customer_id"], product_id))
+        flash("Removed from your wishlist.", "info")
+    else:
+        cur.execute("INSERT IGNORE INTO wishlist (customer_id, product_id) VALUES (%s, %s)",
+                    (cust["customer_id"], product_id))
+        flash("Saved to your wishlist.", "success")
+    conn.commit()
+    cur.close()
+    conn.close()
+    return redirect(request.referrer or url_for("account_wishlist"))
+
+
+@app.route("/account/profile", methods=["GET", "POST"])
+@login_required
+def account_profile():
+    cust = current_customer()
+    error = None
+    if request.method == "POST":
+        f = request.form
+        name = (f.get("name") or "").strip()[:100]
+        phone = (f.get("phone") or "").strip()
+        conn = get_db()
+        cur = conn.cursor()
+        try:
+            phone_e164 = order_service.normalize_phone(f.get("dial_code") or "+91", phone) if phone else None
+            if len(name) < 2:
+                raise order_service.OrderError("Please enter your name.")
+            cur.execute("UPDATE customers SET name=%s, phone_e164=%s, phone=%s WHERE customer_id=%s",
+                        (name, phone_e164, (phone_e164 or "").lstrip("+") or None, cust["customer_id"]))
+            new_pw = f.get("new_password") or ""
+            if new_pw:
+                if cust.get("password") and not check_password_hash(cust["password"], f.get("current_password") or ""):
+                    raise order_service.OrderError("Your current password is not correct.")
+                if len(new_pw) < 8:
+                    raise order_service.OrderError("Use at least 8 characters for the new password.")
+                cur.execute("UPDATE customers SET password=%s WHERE customer_id=%s",
+                            (generate_password_hash(new_pw), cust["customer_id"]))
+            conn.commit()
+            session["user_fullname"] = name
+            flash("Profile updated.", "success")
+            return redirect(url_for("account_profile"))
+        except order_service.OrderError as e:
+            conn.rollback()
+            error = str(e)
+        finally:
+            cur.close()
+            conn.close()
+    return render_template("account/profile.html", customer=cust, error=error, active="profile")
 
 
 @app.route("/add_review", methods=["POST"])
 def add_review():
-    if not session.get("user"):
-        return redirect(url_for("login"))
-    product_id = request.form.get("product_id")
-    rating = request.form.get("rating")
-    comment = request.form.get("comment")
-    if not product_id:
-        return "Product ID missing"
-    if not rating:
-        return "Rating missing"
-
+    cust = current_customer()
+    if not cust:
+        return redirect(url_for("login", next=request.referrer and request.referrer.replace(request.host_url, "/")))
+    product_id = _int(request.form.get("product_id"))
+    rating = _int(request.form.get("rating"))
+    comment = (request.form.get("comment") or "").strip()[:2000]
+    if not product_id or rating not in range(1, 6):
+        flash("Please choose a star rating.", "error")
+        return redirect(request.referrer or url_for("products_page"))
     conn = get_db()
     cursor = conn.cursor()
-    try:
-        cursor.execute("SELECT customer_id FROM customers WHERE email=%s", (session["user"],))
-        customer = cursor.fetchone()
-        if not customer:
-            return "Customer not found"
-        cursor.execute(
-            "INSERT INTO reviews (customer_id, product_id, rating, comment) VALUES (%s, %s, %s, %s)",
-            (customer[0], int(product_id), int(rating), comment))
-        conn.commit()
-    except Exception as e:
-        conn.rollback()
-        return f"Error: {str(e)}"
-    finally:
-        cursor.close()
-        conn.close()
-    return redirect(request.referrer or url_for("products_page"))
+    cursor.execute("INSERT INTO reviews (customer_id, product_id, rating, comment) VALUES (%s, %s, %s, %s)",
+                   (cust["customer_id"], product_id, rating, comment))
+    conn.commit()
+    cursor.close()
+    conn.close()
+    flash("Thank you for your review.", "success")
+    return redirect((request.referrer or url_for("products_page")) + "#reviews")
 
 
 # =====================================================================
-# Legal pages (Phase 3)
+# Admin
+# =====================================================================
+@app.route("/admin", methods=["GET", "POST"])
+def admin_login():
+    if session.get("admin"):
+        return redirect(url_for("admin_dashboard"))
+    error = None
+    if request.method == "POST":
+        if not config.ADMIN_PASSWORD:
+            error = "Admin login is disabled: set ADMIN_PASSWORD in .env."
+        elif rate_limited(f"admin:{request.remote_addr}", 10, 300):
+            error = "Too many attempts. Please wait a few minutes."
+        elif (hmac.compare_digest(request.form.get("username", ""), config.ADMIN_USERNAME)
+              and hmac.compare_digest(request.form.get("password", ""), config.ADMIN_PASSWORD)):
+            session["admin"] = True
+            return redirect(url_for("admin_dashboard"))
+        else:
+            error = "Invalid username or password"
+    return render_template("admin/login.html", error=error)
+
+
+def _query(sql, params=(), one=False):
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    cur.execute(sql, params)
+    rows = cur.fetchall()
+    cur.close()
+    conn.close()
+    return (rows[0] if rows else None) if one else rows
+
+
+PAID = "('paid','shipped','delivered')"
+
+
+@app.route("/admin/dashboard")
+def admin_dashboard():
+    require_admin()
+    today = date.today()
+    start = today - timedelta(days=29)
+    kpi_now = _query(f"""SELECT COALESCE(SUM(total),0) revenue, COUNT(*) orders FROM orders
+                        WHERE order_status IN {PAID} AND currency='INR' AND created_at >= %s""", (start,), one=True)
+    kpi_prev = _query(f"""SELECT COALESCE(SUM(total),0) revenue, COUNT(*) orders FROM orders
+                         WHERE order_status IN {PAID} AND currency='INR' AND created_at >= %s AND created_at < %s""",
+                      (start - timedelta(days=30), start), one=True)
+    pending = _query("SELECT COUNT(*) n, COALESCE(SUM(total),0) amount FROM orders WHERE order_status='pending_payment'",
+                     one=True)
+    to_ship = _query("SELECT COUNT(*) n FROM orders WHERE order_status='paid'", one=True)["n"]
+    customers = _query("SELECT COUNT(*) n FROM customers", one=True)["n"]
+
+    def change(now, prev):
+        now, prev = float(now or 0), float(prev or 0)
+        return None if prev == 0 else round((now - prev) / prev * 100)
+
+    revenue = float(kpi_now["revenue"])
+    kpis = [
+        {"label": "Revenue, last 30 days", "value": revenue, "money": True, "icon": "bi-currency-rupee",
+         "change": change(revenue, kpi_prev["revenue"])},
+        {"label": "Paid orders, last 30 days", "value": kpi_now["orders"], "icon": "bi-bag-check",
+         "change": change(kpi_now["orders"], kpi_prev["orders"])},
+        {"label": "Average order value", "value": round(revenue / kpi_now["orders"]) if kpi_now["orders"] else 0,
+         "money": True, "icon": "bi-graph-up-arrow", "change": None},
+        {"label": "Awaiting payment", "value": pending["n"], "icon": "bi-hourglass-split", "change": None,
+         "note": pricing.format_money(pending["amount"], "INR")},
+    ]
+
+    daily = {r["d"]: float(r["revenue"]) for r in _query(
+        f"""SELECT DATE(created_at) d, SUM(total) revenue FROM orders
+            WHERE order_status IN {PAID} AND currency='INR' AND created_at >= %s GROUP BY DATE(created_at)""", (start,))}
+    days = [start + timedelta(days=i) for i in range(30)]
+    by_status = _query("SELECT order_status s, COUNT(*) n FROM orders GROUP BY order_status ORDER BY n DESC")
+    by_category = _query(f"""SELECT COALESCE(c.name, 'Other') name, SUM(oi.quantity * oi.price_per_unit) amount
+                            FROM order_items oi JOIN orders o ON o.order_id = oi.order_id
+                            LEFT JOIN products p ON p.product_id = oi.product_id
+                            LEFT JOIN categories c ON c.category_id = p.category_id
+                            WHERE o.order_status IN {PAID} AND o.currency='INR' GROUP BY name ORDER BY amount DESC""")
+    by_method = _query(f"""SELECT COALESCE(payment_method,'other') m, COUNT(*) n FROM orders
+                          WHERE order_status IN {PAID} GROUP BY m ORDER BY n DESC""")
+    method_labels = {"upi": "UPI", "stripe": "Card (Stripe)", "paypal": "PayPal", "cash": "Cash", "bank": "Bank transfer"}
+    charts = {
+        "revenue": {"labels": [d.strftime("%d %b") for d in days], "values": [daily.get(d, 0) for d in days]},
+        "status": {"labels": [status_label(r["s"]) for r in by_status], "values": [r["n"] for r in by_status]},
+        "category": {"labels": [r["name"] for r in by_category], "values": [float(r["amount"]) for r in by_category]},
+        "method": {"labels": [method_labels.get(r["m"], r["m"].title()) for r in by_method],
+                   "values": [r["n"] for r in by_method]},
+    }
+    recent = _query("""SELECT order_id, order_code, customer_name, total, currency, order_status, created_at
+                       FROM orders ORDER BY order_id DESC LIMIT 8""")
+    low_stock = _query("SELECT product_id, product_name, stock, slug FROM products WHERE COALESCE(is_active,1)=1 "
+                       "AND stock <= 10 ORDER BY stock LIMIT 6")
+    return render_template("admin/dashboard.html", kpis=kpis, charts=charts, recent=recent, low_stock=low_stock,
+                           to_ship=to_ship, customers=customers, active="dashboard")
+
+
+@app.route("/admin/orders")
+def admin_orders():
+    require_admin()
+    status = request.args.get("status", "")
+    where, params = "", ()
+    if status in STATUS_LABELS:
+        where, params = "WHERE o.order_status=%s", (status,)
+    rows = _query(f"""
+        SELECT o.*, c.name AS account_name, c.phone AS legacy_phone, c.address AS legacy_address,
+               GROUP_CONCAT(CONCAT(COALESCE(oi.product_name, p.product_name), ' x', oi.quantity)
+                            ORDER BY oi.order_item_id SEPARATOR ', ') AS items,
+               (SELECT CONCAT(m.template, ': ', m.status) FROM whatsapp_messages m
+                 WHERE m.order_id = o.order_id ORDER BY m.id DESC LIMIT 1) AS last_wa
+        FROM orders o
+        LEFT JOIN customers c ON o.customer_id = c.customer_id
+        LEFT JOIN order_items oi ON oi.order_id = o.order_id
+        LEFT JOIN products p ON p.product_id = oi.product_id
+        {where}
+        GROUP BY o.order_id
+        ORDER BY o.order_id DESC
+        LIMIT 200""", params)
+    counts = {r["order_status"]: r["n"] for r in _query("SELECT order_status, COUNT(*) n FROM orders GROUP BY order_status")}
+    for r in rows:
+        r["total_fmt"] = pricing.format_money(r.get("total") or 0, r.get("currency") or "INR")
+    return render_template("admin/orders.html", orders=rows, status=status, counts=counts,
+                           statuses=STATUS_LABELS, active="orders")
+
+
+@app.post("/admin/orders/<int:order_id>/mark_paid")
+def admin_mark_paid(order_id):
+    require_admin()
+    method = request.form.get("method", "upi")
+    if method not in ("upi", "bank", "cash", "stripe", "paypal"):
+        method = "upi"
+    ref = (request.form.get("ref") or "").strip()[:255] or None
+    changed = order_service.mark_paid(order_id, method, ref)
+    flash("Marked paid. WhatsApp receipts sent." if changed else "That order was not awaiting payment.",
+          "success" if changed else "info")
+    return redirect(request.referrer or url_for("admin_orders"))
+
+
+@app.post("/admin/orders/<int:order_id>/mark_shipped")
+def admin_mark_shipped(order_id):
+    require_admin()
+    courier = (request.form.get("courier") or "").strip()[:100]
+    tracking_url = (request.form.get("tracking_url") or "").strip()[:500]
+    if tracking_url and not tracking_url.startswith(("https://", "http://")):
+        flash("The tracking link must start with https://", "error")
+        return redirect(request.referrer or url_for("admin_orders"))
+    changed = order_service.mark_shipped(order_id, courier, tracking_url or None)
+    flash("Marked shipped. Customer notified on WhatsApp." if changed else "Only paid orders can be shipped.",
+          "success" if changed else "info")
+    return redirect(request.referrer or url_for("admin_orders"))
+
+
+@app.post("/admin/orders/<int:order_id>/mark_delivered")
+def admin_mark_delivered(order_id):
+    require_admin()
+    changed = order_service.mark_delivered(order_id)
+    flash("Marked delivered." if changed else "Only shipped orders can be marked delivered.",
+          "success" if changed else "info")
+    return redirect(request.referrer or url_for("admin_orders"))
+
+
+@app.post("/admin/orders/<int:order_id>/cancel")
+def admin_cancel(order_id):
+    require_admin()
+    changed = order_service.cancel_order(order_id, "Cancelled by the store")
+    flash("Order cancelled and stock restored." if changed else "Only unpaid orders can be cancelled here.",
+          "success" if changed else "info")
+    return redirect(request.referrer or url_for("admin_orders"))
+
+
+@app.route("/admin/products", methods=["GET", "POST"])
+def admin_products():
+    require_admin()
+    if request.method == "POST":
+        pid = _int(request.form.get("product_id"))
+        stock = _int(request.form.get("stock"))
+        price = request.form.get("price")
+        try:
+            price = Decimal(price) if price else None
+        except InvalidOperation:
+            price = None
+        if pid and stock is not None and stock >= 0:
+            conn = get_db()
+            cur = conn.cursor()
+            cur.execute("UPDATE products SET stock=%s, price=COALESCE(%s, price), is_active=%s WHERE product_id=%s",
+                        (stock, price, 1 if request.form.get("is_active") else 0, pid))
+            conn.commit()
+            cur.close()
+            conn.close()
+            flash("Product updated.", "success")
+        return redirect(url_for("admin_products"))
+    products = catalog.list_products(per_page=500, sort="newest")["items"]
+    hidden = _query(catalog.BASE_SELECT + " WHERE COALESCE(p.is_active,1)=0")
+    sold = {r["product_id"]: int(r["n"]) for r in _query(
+        f"""SELECT oi.product_id, SUM(oi.quantity) n FROM order_items oi JOIN orders o ON o.order_id=oi.order_id
+            WHERE o.order_status IN {PAID} GROUP BY oi.product_id""")}
+    return render_template("admin/products.html", products=products + [catalog._decorate(h) for h in hidden],
+                           sold=sold, active="products")
+
+
+@app.route("/admin/users")
+def admin_users():
+    require_admin()
+    users = _query(f"""SELECT c.customer_id, c.name, c.email, c.phone_e164, c.phone, c.created_at, c.wa_opt_in,
+                             (c.password IS NOT NULL) AS has_account,
+                             COUNT(o.order_id) AS orders,
+                             COALESCE(SUM(CASE WHEN o.order_status IN {PAID} THEN o.total END), 0) AS spent
+                      FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id
+                      GROUP BY c.customer_id ORDER BY c.customer_id DESC LIMIT 500""")
+    subscribers = _query("SELECT COUNT(*) n FROM newsletter", one=True)["n"]
+    return render_template("admin/users.html", users=users, subscribers=subscribers, active="users")
+
+
+@app.route("/admin/logout")
+def admin_logout():
+    session.pop("admin", None)
+    return redirect(url_for("admin_login"))
+
+
+# =====================================================================
+# Legal pages + errors
 # =====================================================================
 LEGAL_PAGES = {"privacy": "Privacy Policy", "terms": "Terms of Service",
                "refund-policy": "Refund & Cancellation Policy", "shipping-policy": "Shipping Policy"}
@@ -768,5 +1226,10 @@ def legal(page):
     return render_template(f"legal/{page.replace('-', '_')}.html", title=LEGAL_PAGES[page])
 
 
+@app.errorhandler(404)
+def not_found(_e):
+    return render_template("404.html"), 404
+
+
 if __name__ == "__main__":
-    app.run(debug=os.environ.get("FLASK_DEBUG") == "1")
+    app.run(debug=os.environ.get("FLASK_DEBUG") == "1", port=config.PORT)

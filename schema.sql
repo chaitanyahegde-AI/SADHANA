@@ -6,13 +6,40 @@
 -- Money: products.price is in INR. Every order stores its own currency, and
 -- order amounts / order_items.price_per_unit are in that order's currency.
 
+CREATE TABLE IF NOT EXISTS categories (
+    category_id    INT AUTO_INCREMENT PRIMARY KEY,
+    name           VARCHAR(100) NOT NULL,
+    slug           VARCHAR(120) NOT NULL UNIQUE,
+    description    VARCHAR(255),
+    image          VARCHAR(255),                     -- e.g. /static/images/category-wild-honey.jpg
+    sort_order     INT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS products (
     product_id     INT AUTO_INCREMENT PRIMARY KEY,
     product_name   VARCHAR(255) NOT NULL,
+    slug           VARCHAR(255) UNIQUE,
+    category_id    INT NULL,
+    short_desc     VARCHAR(255),                     -- one line on product cards
     description    TEXT,
-    price          DECIMAL(10,2) NOT NULL,           -- INR
+    details        TEXT,                             -- "Key: Value" per line, shown in the Details tab
+    price          DECIMAL(10,2) NOT NULL,           -- INR, selling price
+    mrp            DECIMAL(10,2) NULL,               -- INR, struck-through old price (optional)
+    badge          VARCHAR(30) NULL,                 -- New | Bestseller | Best value ...
+    stock          INT NOT NULL DEFAULT 100,
+    is_active      TINYINT(1) NOT NULL DEFAULT 1,
     image          VARCHAR(255),
-    weight_grams   INT NOT NULL DEFAULT 500          -- for international shipping rates
+    weight_grams   INT NOT NULL DEFAULT 500,         -- for international shipping rates
+    created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_products_category (category_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS product_images (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    product_id  INT NOT NULL,
+    image       VARCHAR(255) NOT NULL,
+    sort_order  INT NOT NULL DEFAULT 0,
+    INDEX idx_pimg_product (product_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS customers (
@@ -53,6 +80,7 @@ CREATE TABLE IF NOT EXISTS orders (
     payment_ref       VARCHAR(255),                  -- UTR / Stripe PaymentIntent / PayPal capture id
     customer_payment_ref VARCHAR(100),               -- UTR typed by the customer on the pay page
     provider_session_id  VARCHAR(255),               -- Stripe Checkout Session / PayPal order id
+    delivery_option   VARCHAR(20) NOT NULL DEFAULT 'standard',   -- standard | express
     wa_consent        TINYINT(1) NOT NULL DEFAULT 0,
     preferred_lang    VARCHAR(10) NOT NULL DEFAULT 'en',
     courier           VARCHAR(100),
@@ -60,6 +88,7 @@ CREATE TABLE IF NOT EXISTS orders (
     created_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     paid_at           DATETIME NULL,
     shipped_at        DATETIME NULL,
+    delivered_at      DATETIME NULL,
     INDEX idx_orders_status (order_status),
     CONSTRAINT fk_orders_customer FOREIGN KEY (customer_id) REFERENCES customers(customer_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -139,4 +168,43 @@ CREATE TABLE IF NOT EXISTS shipping_rates (
     per_500g_inr   DECIMAL(10,2) NOT NULL,           -- each additional 500 g
     eta_days       VARCHAR(20),
     enabled        TINYINT(1) NOT NULL DEFAULT 1
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Order tracking timeline (one row per status change).
+CREATE TABLE IF NOT EXISTS order_events (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    order_id    INT NOT NULL,
+    status      VARCHAR(30) NOT NULL,
+    note        VARCHAR(255),
+    created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_events_order (order_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS wishlist (
+    customer_id  INT NOT NULL,
+    product_id   INT NOT NULL,
+    created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (customer_id, product_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS addresses (
+    address_id   INT AUTO_INCREMENT PRIMARY KEY,
+    customer_id  INT NOT NULL,
+    label        VARCHAR(30) NOT NULL DEFAULT 'Home',
+    name         VARCHAR(100) NOT NULL,
+    phone_e164   VARCHAR(20) NOT NULL,
+    line1        VARCHAR(500) NOT NULL,
+    city         VARCHAR(100) NOT NULL,
+    state        VARCHAR(100),
+    postal_code  VARCHAR(20) NOT NULL,
+    country      CHAR(2) NOT NULL DEFAULT 'IN',
+    is_default   TINYINT(1) NOT NULL DEFAULT 0,
+    created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_addr_customer (customer_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS newsletter (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    email       VARCHAR(255) NOT NULL UNIQUE,
+    created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

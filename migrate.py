@@ -7,6 +7,7 @@ indexes, and seeds example exchange/shipping rates if those tables are empty.
 It never drops or rewrites existing data.
 """
 import os
+import re
 
 import mysql.connector
 
@@ -17,7 +18,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # Columns added to tables that may already exist in an older database.
 REQUIRED_COLUMNS = {
     "products": {
+        "slug": "VARCHAR(255) NULL",
+        "category_id": "INT NULL",
+        "short_desc": "VARCHAR(255) NULL",
+        "details": "TEXT NULL",
+        "mrp": "DECIMAL(10,2) NULL",
+        "badge": "VARCHAR(30) NULL",
+        "stock": "INT NOT NULL DEFAULT 100",
+        "is_active": "TINYINT(1) NOT NULL DEFAULT 1",
         "weight_grams": "INT NOT NULL DEFAULT 500",
+        "created_at": "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP",
     },
     "customers": {
         "phone_e164": "VARCHAR(20) NULL",
@@ -44,6 +54,7 @@ REQUIRED_COLUMNS = {
         "payment_ref": "VARCHAR(255) NULL",
         "customer_payment_ref": "VARCHAR(100) NULL",
         "provider_session_id": "VARCHAR(255) NULL",
+        "delivery_option": "VARCHAR(20) NOT NULL DEFAULT 'standard'",
         "wa_consent": "TINYINT(1) NOT NULL DEFAULT 0",
         "preferred_lang": "VARCHAR(10) NOT NULL DEFAULT 'en'",
         "courier": "VARCHAR(100) NULL",
@@ -51,6 +62,7 @@ REQUIRED_COLUMNS = {
         "created_at": "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP",
         "paid_at": "DATETIME NULL",
         "shipped_at": "DATETIME NULL",
+        "delivered_at": "DATETIME NULL",
     },
     "order_items": {
         "product_name": "VARCHAR(255) NULL",
@@ -68,6 +80,8 @@ REQUIRED_INDEXES = [
     ("orders", "uq_orders_pay_token", "UNIQUE (pay_token)"),
     ("orders", "idx_orders_status", "(order_status)"),
     ("customers", "idx_customers_phone_e164", "(phone_e164)"),
+    ("products", "uq_products_slug", "UNIQUE (slug)"),
+    ("products", "idx_products_category", "(category_id)"),
 ]
 
 # EXAMPLE values only: replace with real numbers from your courier / run update_rates.py.
@@ -127,6 +141,30 @@ def unique_column_covered(cur, table, column):
     return cur.fetchone() is not None
 
 
+def slugify(text):
+    return re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")[:200] or "product"
+
+
+def backfill_products(cur):
+    """Give older products a URL slug, and point old /static/<photo> paths at /static/images/products/."""
+    cur.execute("SELECT product_id, product_name, slug, image FROM products")
+    rows = cur.fetchall()
+    used = {r[2] for r in rows if r[2]}
+    for pid, name, slug, image in rows:
+        if not slug:
+            base = slugify(name)
+            slug, n = base, 2
+            while slug in used:
+                slug, n = f"{base}-{n}", n + 1
+            used.add(slug)
+            cur.execute("UPDATE products SET slug=%s WHERE product_id=%s", (slug, pid))
+        m = re.match(r"^/static/([^/]+)\.(jpe?g|png)$", image or "")
+        if m:
+            new = f"/static/images/products/{m.group(1)}.jpg"
+            if os.path.exists(os.path.join(HERE, new.lstrip("/"))):
+                cur.execute("UPDATE products SET image=%s WHERE product_id=%s", (new, pid))
+
+
 def main():
     conn = mysql.connector.connect(
         host=config.DB_HOST, port=config.DB_PORT, user=config.DB_USER, password=config.DB_PASSWORD
@@ -155,6 +193,8 @@ def main():
         print(f"  + index {table}.{name}")
         cur.execute(f"ALTER TABLE `{table}` ADD {'UNIQUE ' if definition.startswith('UNIQUE') else ''}"
                     f"INDEX `{name}` {definition.replace('UNIQUE ', '')}")
+
+    backfill_products(cur)
 
     # Back-fill order codes for orders created before this migration.
     cur.execute("UPDATE orders SET order_code = CONCAT('SAD', 1000 + order_id) WHERE order_code IS NULL")
