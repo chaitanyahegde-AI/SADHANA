@@ -91,54 +91,34 @@
 
             <h2 class="text-4xl font-bold text-amber-600 mb-10">
 
-                ₹{{ product.price }}
+                {{ product.price|price }}
 
             </h2>
 
             <!-- ORDER FORM -->
 
-            <form action="/submit_order"
-                  method="POST"
-                  class="space-y-5">
-
-                <input type="hidden"
-                       name="product_id"
-                       value="{{ product.product_id }}">
-
-                <input type="text"
-                       name="name"
-                       placeholder="Your Name"
-                       required
-                       class="w-full border border-gray-300
-                              rounded-xl p-4 focus:outline-none
-                              focus:ring-2 focus:ring-amber-400">
-
-                <input type="text"
-                       name="phone"
-                       placeholder="Phone Number"
-                       required
-                       class="w-full border border-gray-300
-                              rounded-xl p-4 focus:outline-none
-                              focus:ring-2 focus:ring-amber-400">
-
-                <textarea name="address"
-                          placeholder="Delivery Address"
-                          required
-                          class="w-full border border-gray-300
-                                 rounded-xl p-4 h-32
-                                 focus:outline-none
-                                 focus:ring-2 focus:ring-amber-400"></textarea>
-
-                <button type="submit"
-                        class="w-full bg-amber-500 hover:bg-amber-600
-                               text-white font-semibold py-4
-                               rounded-xl text-lg transition">
-
-                    Place Order
-
+            <div class="space-y-5">
+                <div class="flex items-center gap-4">
+                    <label for="qty" class="font-medium text-gray-700">Quantity</label>
+                    <input id="qty" type="number" min="1" max="50" value="1"
+                           class="w-24 border border-gray-300 rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-amber-400">
+                </div>
+                <button type="button" onclick="go('/add_to_cart')"
+                        class="w-full border-2 border-amber-500 text-amber-700 hover:bg-amber-50 font-semibold py-4 rounded-xl text-lg transition">
+                    Add to Cart
                 </button>
-
-            </form>
+                <button type="button" onclick="go('/buy_now')"
+                        class="w-full bg-amber-500 hover:bg-amber-600 text-white font-semibold py-4 rounded-xl text-lg transition">
+                    Buy Now
+                </button>
+                <p class="text-sm text-gray-500">Order confirmation and payment link are sent on WhatsApp.</p>
+            </div>
+            <script>
+                function go(base) {
+                    const q = Math.max(1, Math.min(50, parseInt(document.getElementById('qty').value) || 1));
+                    window.location.href = `${base}/{{ product.product_id }}/${q}`;
+                }
+            </script>
 
         </div>
 

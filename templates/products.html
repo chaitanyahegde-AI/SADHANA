@@ -137,9 +137,13 @@
 <button class="p-base rounded-full hover:bg-surface-container-low transition-all">
 <span class="material-symbols-outlined text-on-surface">search</span>
 </button>
-<button class="p-base rounded-full hover:bg-surface-container-low transition-all relative">
+<select aria-label="Currency" class="border border-outline-variant rounded-lg px-sm py-xs text-label-md bg-surface"
+        onchange="window.location.href='/set_currency/' + this.value">
+{% for c in supported_currencies %}<option value="{{ c }}" {% if c == display_currency %}selected{% endif %}>{{ c }}</option>{% endfor %}
+</select>
+<a class="p-base rounded-full hover:bg-surface-container-low transition-all relative" href="/cart" aria-label="Cart">
 <span class="material-symbols-outlined text-on-surface">shopping_cart</span>
-</button>
+</a>
 
 </div>
 </div>
@@ -189,7 +193,7 @@
                             {{ p.desc }}
                         </p>
 <div class="flex items-center justify-between mb-lg">
-<span class="font-headline-md text-headline-md text-primary">₹{{ p.price }}</span>
+<span class="font-headline-md text-headline-md text-primary">{{ p.price|price }}</span>
 <!-- Quantity Selector -->
 <div class="flex items-center bg-surface-container rounded-lg border border-outline-variant p-xs">
 <button class="w-8 h-8 flex items-center justify-center rounded-md hover:bg-surface-container-high active:scale-90 transition-all" onclick="decreaseQty({{ p.product_id }})">
@@ -238,14 +242,14 @@
 </div>
 <div class="flex flex-col gap-sm">
 <span class="font-label-md text-label-md text-on-surface mb-base">Support</span>
-<a class="font-body-sm text-body-sm text-secondary hover:underline" href="#">Shipping Policy</a>
+<a class="font-body-sm text-body-sm text-secondary hover:underline" href="/shipping-policy">Shipping Policy</a>
 <a class="font-body-sm text-body-sm text-secondary hover:underline" href="#">Contact</a>
 <a class="font-body-sm text-body-sm text-secondary hover:underline" href="#">FAQs</a>
 </div>
 <div class="flex flex-col gap-sm">
 <span class="font-label-md text-label-md text-on-surface mb-base">Legal</span>
-<a class="font-body-sm text-body-sm text-secondary hover:underline" href="#">Terms of Service</a>
-<a class="font-body-sm text-body-sm text-secondary hover:underline" href="#">Privacy Policy</a>
+<a class="font-body-sm text-body-sm text-secondary hover:underline" href="/terms">Terms of Service</a>
+<a class="font-body-sm text-body-sm text-secondary hover:underline" href="/privacy">Privacy Policy</a>
 </div>
 </div>
 </div>

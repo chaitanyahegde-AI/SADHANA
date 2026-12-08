@@ -129,354 +129,158 @@ input:focus {
 <header class="bg-surface border-b border-secondary/15 fixed top-0 w-full z-50">
 <nav class="flex justify-between items-center w-full px-gutter max-w-container-max-width mx-auto h-20">
 <div class="flex items-center gap-8">
-<a class="font-headline-lg text-headline-lg text-primary tracking-tight" href="#">Sadhana Honey</a>
+<a class="font-headline-lg text-headline-lg text-primary tracking-tight" href="/">Sadhana Honey</a>
 <div class="hidden md:flex gap-6 items-center">
-<a class="text-on-surface-variant font-label-md hover:text-deep-amber transition-colors duration-300" href="#">Shop</a>
-<a class="text-on-surface-variant font-label-md hover:text-deep-amber transition-colors duration-300" href="#">Our Story</a>
-<a class="text-on-surface-variant font-label-md hover:text-deep-amber transition-colors duration-300" href="#">Quality</a>
+<a class="text-on-surface-variant font-label-md hover:text-deep-amber transition-colors duration-300" href="/products">Shop</a>
+<a class="text-on-surface-variant font-label-md hover:text-deep-amber transition-colors duration-300" href="/about">Our Story</a>
 </div>
 </div>
 <div class="flex items-center gap-4">
-<button class="scale-95 active:scale-90 transition-transform p-2">
-<span class="material-symbols-outlined text-primary">shopping_bag</span>
-</button>
-<button class="scale-95 active:scale-90 transition-transform p-2">
-<span class="material-symbols-outlined text-primary">account_circle</span>
-</button>
+<a class="p-2" href="/cart" aria-label="Cart"><span class="material-symbols-outlined text-primary">shopping_bag</span></a>
+<a class="p-2" href="/dashboard" aria-label="Account"><span class="material-symbols-outlined text-primary">account_circle</span></a>
 </div>
 </nav>
 </header>
 <main class="pt-32 pb-section-padding px-gutter max-w-container-max-width mx-auto min-h-screen">
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+
 <!-- Left: Checkout Form -->
 <div class="lg:col-span-7 space-y-12">
 <header>
 <h1 class="font-display-lg text-display-lg text-on-surface mb-2">Checkout</h1>
-<p class="font-body-lg text-body-lg text-on-surface-variant">Complete your ritual of nourishment.</p>
+<p class="font-body-lg text-body-lg text-on-surface-variant">Place your order here. We'll confirm it and send your payment link on WhatsApp.</p>
 </header>
-<!-- Step 1: Customer Info -->
-<section class="bg-cream-base p-8 border border-secondary/10 shadow-sm transition-all duration-500" id="step-1">
+
+<section class="bg-cream-base p-8 border border-secondary/10 shadow-sm" id="form-section">
 <div class="flex items-center gap-4 mb-8">
 <span class="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center font-bold">1</span>
-<h2 class="font-headline-md text-headline-md">Shipping Details</h2>
+<h2 class="font-headline-md text-headline-md">Delivery Details</h2>
 </div>
-<form
-    action="/place_order"
-    method="POST"
-    class="grid grid-cols-1 md:grid-cols-2 gap-6"
-    id="shipping-form"><div class="md:col-span-2 space-y-1">
-<!-- Full Name -->
-<input
-    class="w-full bg-surface-container-low border-b border-outline-variant px-4 py-3 font-body-md transition-all focus:bg-surface"
-    type="text"
-    name="fullname"
-    placeholder="Aravind Sharma"
-    required>
 
-<!-- Phone -->
-<!-- Phone -->
-<input
-    class="w-full bg-surface-container-low border-b border-outline-variant px-4 py-3 font-body-md transition-all focus:bg-surface"
-    id="phone"
-    name="phone"
-    type="tel"
-    placeholder="+91 98765 43210"
-    required>
+<form class="grid grid-cols-1 md:grid-cols-2 gap-6" id="checkout-form" novalidate>
+  <div class="md:col-span-2 space-y-1">
+    <label class="font-label-md text-label-md text-on-surface-variant" for="name">Full name</label>
+    <input class="w-full bg-surface-container-low border-b border-outline-variant px-4 py-3" id="name" name="name"
+           autocomplete="name" maxlength="100" required value="{{ prefill_name }}" placeholder="Aravind Sharma">
+  </div>
 
-<p
-    class="hidden text-error text-[12px] mt-1"
-    id="phone-error">
+  <div class="md:col-span-2 space-y-1">
+    <label class="font-label-md text-label-md text-on-surface-variant" for="phone">WhatsApp number</label>
+    <div class="flex gap-2">
+      <select class="bg-surface-container-low border-b border-outline-variant px-2 py-3 w-36" id="dial_code"
+              name="dial_code" aria-label="Country code">
+        {% for code, cname, dial in countries %}
+        <option value="{{ dial }}" data-country="{{ code }}">{{ code }} {{ dial }}</option>
+        {% endfor %}
+      </select>
+      <input class="flex-1 bg-surface-container-low border-b border-outline-variant px-4 py-3" id="phone"
+             name="phone" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="20" required
+             placeholder="98765 43210">
+    </div>
+  </div>
 
-    Please enter a valid phone number
+  <div class="md:col-span-2 space-y-1">
+    <label class="font-label-md text-label-md text-on-surface-variant" for="email">Email <span class="opacity-60">(optional)</span></label>
+    <input class="w-full bg-surface-container-low border-b border-outline-variant px-4 py-3" id="email" name="email"
+           type="email" autocomplete="email" maxlength="255" value="{{ prefill_email }}" placeholder="aravind@example.com">
+  </div>
 
-</p>
+  <div class="md:col-span-2 space-y-1">
+    <label class="font-label-md text-label-md text-on-surface-variant" for="address">Address</label>
+    <input class="w-full bg-surface-container-low border-b border-outline-variant px-4 py-3" id="address" name="address"
+           autocomplete="street-address" maxlength="500" required placeholder="House no., street, area, landmark">
+  </div>
 
-<!-- Email -->
-<input
-    class="w-full bg-surface-container-low border-b border-outline-variant px-4 py-3 font-body-md transition-all focus:bg-surface"
-    type="email"
-    name="email"
-    placeholder="aravind@example.com"
-    required>
+  <div class="space-y-1">
+    <label class="font-label-md text-label-md text-on-surface-variant" for="city">City</label>
+    <input class="w-full bg-surface-container-low border-b border-outline-variant px-4 py-3" id="city" name="city"
+           autocomplete="address-level2" maxlength="100" required placeholder="Rishikesh">
+  </div>
 
-<!-- Address -->
-<input
-    class="w-full bg-surface-container-low border-b border-outline-variant px-4 py-3 font-body-md transition-all focus:bg-surface"
-    type="text"
-    name="address"
-    placeholder="Street name, Apartment, Suite"
-    required>
+  <div class="space-y-1">
+    <label class="font-label-md text-label-md text-on-surface-variant" for="state">State / Region</label>
+    <input class="w-full bg-surface-container-low border-b border-outline-variant px-4 py-3" id="state" name="state"
+           autocomplete="address-level1" maxlength="100" placeholder="Uttarakhand">
+  </div>
 
-<!-- City -->
-<input
-    class="w-full bg-surface-container-low border-b border-outline-variant px-4 py-3 font-body-md transition-all focus:bg-surface"
-    type="text"
-    name="city"
-    placeholder="Rishikesh"
-    required>
+  <div class="space-y-1">
+    <label class="font-label-md text-label-md text-on-surface-variant" for="postal_code">PIN / Postal code</label>
+    <input class="w-full bg-surface-container-low border-b border-outline-variant px-4 py-3" id="postal_code"
+           name="postal_code" autocomplete="postal-code" maxlength="20" required placeholder="249201">
+  </div>
 
-<!-- Postal Code -->
-<input
-    class="w-full bg-surface-container-low border-b border-outline-variant px-4 py-3 font-body-md transition-all focus:bg-surface"
-    type="text"
-    name="postal_code"
-    placeholder="249201"
-    required>
-<button class="w-full md:w-auto px-10 py-4 bg-primary text-tertiary-fixed font-label-md hover:bg-deep-amber transition-all duration-300 shadow-lg shadow-primary/10" onclick="goToStep2()" type="button">
-                                Continue to Payment
-                            </button>
-</div>
+  <div class="space-y-1">
+    <label class="font-label-md text-label-md text-on-surface-variant" for="country">Country</label>
+    <select class="w-full bg-surface-container-low border-b border-outline-variant px-4 py-3" id="country"
+            name="country" autocomplete="country">
+      {% for code, cname, dial in countries %}
+      <option value="{{ code }}" data-dial="{{ dial }}">{{ cname }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <label class="md:col-span-2 flex items-start gap-3 cursor-pointer select-none">
+    <input class="mt-1 w-5 h-5 accent-[#875300]" id="wa_consent" name="wa_consent" type="checkbox" checked>
+    <span class="text-on-surface-variant">I agree to receive order updates on WhatsApp
+      <span class="block text-[12px] opacity-70">Order confirmation, payment link and shipping updates only. Reply STOP anytime to opt out. See our <a class="underline" href="/privacy" target="_blank">Privacy Policy</a>.</span>
+    </span>
+  </label>
+
+  <p class="md:col-span-2 hidden text-error text-[14px]" id="form-error" role="alert"></p>
+
+  <div class="md:col-span-2">
+    <button class="w-full py-5 bg-primary text-tertiary-fixed font-headline-md hover:bg-deep-amber transition-all duration-300 shadow-xl shadow-primary/20 disabled:opacity-60"
+            id="place-order" type="submit">Place Order</button>
+    <p class="text-center text-[12px] text-on-surface-variant mt-3">
+      By placing an order you agree to our <a class="underline" href="/terms" target="_blank">Terms</a>,
+      <a class="underline" href="/refund-policy" target="_blank">Refund</a> and
+      <a class="underline" href="/shipping-policy" target="_blank">Shipping</a> policies.
+    </p>
+  </div>
 </form>
 </section>
-<!-- Step 2: Payment Method -->
-<section class="step-inactive bg-cream-base p-8 border border-secondary/10 shadow-sm transition-all duration-500" id="step-2">
-<div class="flex items-center gap-4 mb-8">
-<span class="w-10 h-10 rounded-full bg-surface-container-highest text-on-surface-variant flex items-center justify-center font-bold" id="step-2-indicator">2</span>
-<h2 class="font-headline-md text-headline-md">Payment Method</h2>
-</div>
-<div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
-<!-- Card Option -->
-<label class="relative cursor-pointer group">
-<input checked="" class="peer absolute opacity-0" name="payment" type="radio" value="card"/>
-<div class="p-6 border border-outline-variant transition-all peer-checked:border-primary peer-checked:bg-primary/5 hover:border-primary/50">
-<span class="material-symbols-outlined text-primary mb-3">credit_card</span>
-<h3 class="font-label-md text-on-surface">Credit / Debit Card</h3>
-<p class="text-[12px] text-on-surface-variant">Secure checkout via Stripe</p>
-</div>
-<div class="absolute top-4 right-4 opacity-0 peer-checked:opacity-100">
-<span class="material-symbols-outlined text-primary">check_circle</span>
-</div>
-</label>
-<!-- UPI Option -->
-<label class="relative cursor-pointer group">
-<input class="peer absolute opacity-0" name="payment" type="radio" value="upi"/>
-<div class="p-6 border border-outline-variant transition-all peer-checked:border-primary peer-checked:bg-primary/5 hover:border-primary/50">
-<span class="material-symbols-outlined text-primary mb-3">account_balance_wallet</span>
-<h3 class="font-label-md text-on-surface">UPI / Net Banking</h3>
-<p class="text-[12px] text-on-surface-variant">Fast &amp; direct bank transfer</p>
-</div>
-<div class="absolute top-4 right-4 opacity-0 peer-checked:opacity-100">
-<span class="material-symbols-outlined text-primary">check_circle</span>
-</div>
-</label>
-</div>
-<div class="space-y-6">
-<div class="space-y-1">
-<label class="font-label-md text-label-md text-on-surface-variant">Card Number</label>
-<div class="relative">
-<input class="w-full bg-surface-container-low border-b border-outline-variant px-4 py-3 font-body-md transition-all focus:bg-surface" placeholder="0000 0000 0000 0000" type="text"/>
-<div class="absolute right-4 top-1/2 -translate-y-1/2 flex gap-2">
-<span class="material-symbols-outlined text-outline text-lg">credit_card</span>
-</div>
-</div>
-</div>
-<div class="grid grid-cols-2 gap-6">
-<div class="space-y-1">
-<label class="font-label-md text-label-md text-on-surface-variant">Expiry Date</label>
-<input class="w-full bg-surface-container-low border-b border-outline-variant px-4 py-3 font-body-md transition-all focus:bg-surface" placeholder="MM / YY" type="text"/>
-</div>
-<div class="space-y-1">
-<label class="font-label-md text-label-md text-on-surface-variant">CVV</label>
-<input class="w-full bg-surface-container-low border-b border-outline-variant px-4 py-3 font-body-md transition-all focus:bg-surface" placeholder="***" type="password"/>
-</div>
-</div>
-</div>
-<div class="mt-12 flex flex-col gap-4">
-<button
-    type="button"
-    id="rzp-button"
 
-    class="w-full py-5 bg-primary text-tertiary-fixed font-headline-md hover:bg-deep-amber transition-all duration-300 shadow-xl shadow-primary/20">
-
-    Pay with Razorpay
-
-</button>
-<p class="text-center text-[12px] text-on-surface-variant">
-                            By placing an order, you agree to Sadhana's <a class="underline" href="#">Terms of Ritual</a>.
-                        </p>
-</div>
+<!-- Shown after a successful order -->
+<section class="hidden bg-cream-base p-8 border border-primary/30 shadow-sm text-center space-y-4" id="success-section">
+  <span class="material-symbols-outlined text-primary text-[56px]">task_alt</span>
+  <h2 class="font-headline-lg text-headline-lg">Order placed!</h2>
+  <p class="text-body-lg">Your order ID is <strong class="text-primary" id="success-order-id"></strong></p>
+  <p class="text-on-surface-variant">Total: <strong id="success-total"></strong></p>
+  <p class="text-on-surface-variant" id="success-wa-msg"></p>
+  <a class="inline-block px-10 py-4 bg-primary text-tertiary-fixed font-label-md hover:bg-deep-amber" id="success-pay-link" href="#">Pay Now</a>
+  <p><a class="underline text-on-surface-variant" href="/products">Continue shopping</a></p>
 </section>
 </div>
-<!-- Right: Order Summary -->
 
-<aside class="lg:col-span-5 sticky top-32">
-
-    <div class="bg-surface-container-low p-8 border border-secondary/10 rounded-2xl shadow-lg">
-
-        <h2 class="font-headline-md text-headline-md mb-8 pb-4 border-b border-secondary/10">
-
-            Order Summary
-
-        </h2>
-
-        <div class="space-y-8">
-
-            {% for p in products %}
-
-            <div class="flex gap-5 items-start">
-
-                <!-- IMAGE -->
-
-                <img
-                    src="{{ p.image }}"
-
-                    class="w-24 h-24 rounded-xl object-cover shadow-md">
-
-                <!-- DETAILS -->
-
-                <div class="flex-1">
-
-                    <div class="flex justify-between items-start gap-4">
-
-                        <div>
-
-                            <h3 class="font-headline-md text-on-surface">
-
-                                {{ p.product_name }}
-
-                            </h3>
-
-                            <p class="text-on-surface-variant mt-1">
-
-                                Quantity:
-                                {{ p.qty }}
-
-                            </p>
-
-                        </div>
-
-                        <span class="font-semibold text-primary text-lg whitespace-nowrap">
-
-                            ₹{{ p.subtotal }}
-
-                        </span>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-            {% endfor %}
-
+<!-- Right: Order Summary (totals come from the server) -->
+<aside class="lg:col-span-5 lg:sticky lg:top-32">
+  <div class="bg-surface-container-low p-8 border border-secondary/10 rounded-2xl shadow-lg">
+    <h2 class="font-headline-md text-headline-md mb-8 pb-4 border-b border-secondary/10">Order Summary</h2>
+    <div class="space-y-6">
+      {% for p in products %}
+      <div class="flex gap-5 items-start">
+        <img src="{{ p.image }}" alt="{{ p.product_name }}" class="w-20 h-20 rounded-xl object-cover shadow-md">
+        <div class="flex-1">
+          <h3 class="font-headline-md text-on-surface text-[20px]">{{ p.product_name }}</h3>
+          <p class="text-on-surface-variant mt-1">Quantity: {{ p.qty }}</p>
+          <p class="text-primary font-semibold" data-line="{{ p.product_id }}">{{ p.subtotal|price }}</p>
         </div>
-
-        <!-- TOTALS -->
-
-        <div class="pt-8 mt-8 border-t border-secondary/10 space-y-5">
-
-            <div class="flex justify-between text-on-surface-variant">
-
-                <span>
-
-                    Subtotal
-
-                </span>
-
-                <span>
-
-                    ₹{{ total }}
-
-                </span>
-
-            </div>
-
-            <div class="flex justify-between text-on-surface-variant">
-
-                <span>
-
-                    Shipping
-
-                </span>
-
-                <span>
-
-                    ₹{{ shipping }}
-
-                </span>
-
-            </div>
-
-            <div class="flex justify-between text-on-surface-variant">
-
-                <span>
-
-                    Taxes
-
-                </span>
-
-                <span>
-
-                    ₹{{ tax }}
-
-                </span>
-
-            </div>
-
-            <div class="border-t border-dashed pt-6 flex justify-between text-3xl font-bold">
-
-                <span>
-
-                    Total
-
-                </span>
-
-                <span class="text-primary">
-
-                    ₹{{ grand_total }}
-
-                </span>
-
-            </div>
-
-        </div>
-
-        <!-- TRUST -->
-
-        <div class="mt-10 grid grid-cols-2 gap-4 text-sm text-on-surface-variant">
-
-            <div class="flex items-center gap-2">
-
-                <span class="material-symbols-outlined text-primary">
-
-                    eco
-
-                </span>
-
-                100% Organic
-
-            </div>
-
-            <div class="flex items-center gap-2">
-
-                <span class="material-symbols-outlined text-primary">
-
-                    verified
-
-                </span>
-
-                Lab Tested
-
-            </div>
-
-        </div>
-
+      </div>
+      {% endfor %}
     </div>
-
-</aside>
-
-<!-- Trust Badges -->
-<div class="mt-12 grid grid-cols-2 gap-4">
-<div class="flex items-center gap-2 text-on-surface-variant">
-<span class="material-symbols-outlined text-primary text-[20px]">eco</span>
-<span class="text-[11px] font-label-md uppercase tracking-widest">100% Organic</span>
-</div>
-<div class="flex items-center gap-2 text-on-surface-variant">
-<span class="material-symbols-outlined text-primary text-[20px]">verified</span>
-<span class="text-[11px] font-label-md uppercase tracking-widest">Lab Tested</span>
-</div>
-</div>
-</div>
+    <div class="pt-8 mt-8 border-t border-secondary/10 space-y-4">
+      <div class="flex justify-between text-on-surface-variant"><span>Subtotal</span><span id="q-subtotal">…</span></div>
+      <div class="flex justify-between text-on-surface-variant"><span>Shipping <span class="text-[12px]" id="q-eta"></span></span><span id="q-shipping">…</span></div>
+      <div class="flex justify-between text-on-surface-variant"><span id="q-tax-label">Taxes (GST)</span><span id="q-tax">…</span></div>
+      <div class="border-t border-dashed pt-6 flex justify-between text-3xl font-bold">
+        <span>Total</span><span class="text-primary" id="q-total">…</span>
+      </div>
+      <p class="text-[12px] text-on-surface-variant hidden" id="q-intl-note">
+        International orders are charged in <span id="q-currency"></span>. Import duties/taxes of your country, if any, are paid on delivery.
+      </p>
+      <p class="text-[13px] text-error hidden" id="q-error"></p>
+    </div>
+  </div>
 </aside>
 </div>
 </main>
@@ -490,7 +294,7 @@ input:focus {
 <div class="space-y-4">
 <h3 class="font-label-md text-secondary uppercase tracking-widest">Experience</h3>
 <ul class="space-y-2">
-<li><a class="text-on-surface-variant/80 hover:text-primary transition-opacity duration-200" href="#">Our Story</a></li>
+<li><a class="text-on-surface-variant/80 hover:text-primary transition-opacity duration-200" href="/about">Our Story</a></li>
 <li><a class="text-on-surface-variant/80 hover:text-primary transition-opacity duration-200" href="#">Harvest Process</a></li>
 <li><a class="text-on-surface-variant/80 hover:text-primary transition-opacity duration-200" href="#">Wholesale</a></li>
 </ul>
@@ -498,9 +302,9 @@ input:focus {
 <div class="space-y-4">
 <h3 class="font-label-md text-secondary uppercase tracking-widest">Support</h3>
 <ul class="space-y-2">
-<li><a class="text-on-surface-variant/80 hover:text-primary transition-opacity duration-200" href="#">Shipping &amp; Returns</a></li>
+<li><a class="text-on-surface-variant/80 hover:text-primary transition-opacity duration-200" href="/shipping-policy">Shipping &amp; Returns</a></li>
 <li><a class="text-on-surface-variant/80 hover:text-primary transition-opacity duration-200" href="#">Contact Us</a></li>
-<li><a class="text-on-surface-variant/80 hover:text-primary transition-opacity duration-200" href="#">Privacy Policy</a></li>
+<li><a class="text-on-surface-variant/80 hover:text-primary transition-opacity duration-200" href="/privacy">Privacy Policy</a></li>
 </ul>
 </div>
 <div class="space-y-4">
@@ -513,218 +317,9 @@ input:focus {
 </div>
 </div>
 <div class="max-w-container-max-width mx-auto px-gutter py-8 border-t border-secondary/5 text-center">
-<p class="text-on-surface-variant/60 font-label-md text-[12px]">© 2024 Sadhana Honey. Crafted with Devotion.</p>
+<p class="text-on-surface-variant/60 font-label-md text-[12px]">© Sadhana Honey · <a class="underline" href="/privacy">Privacy</a> · <a class="underline" href="/terms">Terms</a> · <a class="underline" href="/refund-policy">Refunds</a> · <a class="underline" href="/shipping-policy">Shipping</a></p>
 </div>
 </footer>
-<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-
-<script>
-
-function goToStep2() {
-
-    const phoneInput =
-        document.getElementById('phone');
-
-    const phoneError =
-        document.getElementById('phone-error');
-
-    const step1 =
-        document.getElementById('step-1');
-
-    const step2 =
-        document.getElementById('step-2');
-
-    const step2Indicator =
-        document.getElementById(
-            'step-2-indicator'
-        );
-
-    // PHONE VALIDATION
-    if(phoneInput.value.length < 10){
-
-        phoneError.classList.remove(
-            'hidden'
-        );
-
-        return;
-    }
-
-    phoneError.classList.add(
-        'hidden'
-    );
-
-    // SAVE SHIPPING DETAILS TO BACKEND
-    fetch("/place_order", {
-
-        method: "POST",
-
-        body: new FormData(
-            document.getElementById(
-                "shipping-form"
-            )
-        )
-
-    })
-
-    .then(response => {
-
-        // STEP UI ANIMATION
-
-        step1.classList.add(
-            'opacity-40',
-            'scale-[0.98]'
-        );
-
-        step2.classList.remove(
-            'step-inactive'
-        );
-
-        step2.classList.add(
-            'step-active'
-        );
-
-        step2Indicator.classList.remove(
-            'bg-surface-container-highest',
-            'text-on-surface-variant'
-        );
-
-        step2Indicator.classList.add(
-            'bg-primary',
-            'text-on-primary'
-        );
-
-        step2.scrollIntoView({
-
-            behavior: 'smooth',
-
-            block: 'center'
-
-        });
-
-    })
-
-    .catch(error => {
-
-        alert(
-            "Failed to save shipping details"
-        );
-
-        console.log(error);
-
-    });
-
-}
-
-document.getElementById(
-    "rzp-button"
-).onclick = function(e){
-
-    e.preventDefault();
-
-    var options = {
-
-        "key":
-            "{{ razorpay_key }}",
-
-        "amount":
-            "{{ razorpay_order['amount'] }}",
-
-        "currency":
-            "INR",
-
-        "name":
-            "Sadhana Honey",
-
-        "description":
-            "Pure Natural Honey",
-
-        "order_id":
-            "{{ razorpay_order['id'] }}",
-
-        "handler": function(response){
-
-            window.location.href =
-                "/payment_success";
-        },
-
-        "prefill": {
-
-            "name":
-                "{{ session.get('user_fullname') }}",
-
-            "email":
-                "{{ session.get('user') }}"
-        },
-
-        "theme": {
-            "color": "#875300"
-        }
-    };
-
-    var rzp1 =
-        new Razorpay(options);
-
-    rzp1.open();
-};
-
-</script>
-
-<script>
-
-document.getElementById(
-    "rzp-button"
-).onclick = function(e){
-
-    e.preventDefault();
-
-    var options = {
-
-        "key":
-            "{{ razorpay_key }}",
-
-        "amount":
-            "{{ razorpay_order['amount'] }}",
-
-        "currency":
-            "INR",
-
-        "name":
-            "Sadhana Honey",
-
-        "description":
-            "Pure Natural Honey",
-
-        "order_id":
-            "{{ razorpay_order['id'] }}",
-
-        "handler": function (response){
-
-            window.location.href =
-                "/payment_success";
-
-        },
-
-        "prefill": {
-
-            "name":
-                "{{ session.get('user_fullname') }}",
-
-            "email":
-                "{{ session.get('user') }}"
-        },
-
-        "theme": {
-            "color": "#875300"
-        }
-    };
-
-    var rzp1 =
-        new Razorpay(options);
-
-    rzp1.open();
-
-};
-</script>
-
-</script>
+<script id="checkout-data" type="application/json">{{ {"items": cart_json, "currency": preferred_currency}|tojson }}</script>
+<script src="{{ url_for('static', filename='checkout.js') }}"></script>
 </body></html>

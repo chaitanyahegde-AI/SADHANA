@@ -97,6 +97,9 @@
 <div class="cart-container max-w-3xl mx-auto">
 <h1 class="cart-title text-3xl font-bold mb-8 text-on-surface">Your Cart</h1>
 
+        {% if products and display_currency != 'INR' %}
+        <p class="mb-6 text-sm text-on-surface-variant">Prices shown in {{ display_currency }} (approximate). Your final amount is confirmed at checkout. <a class="underline" href="/set_currency/INR">Show in INR</a></p>
+        {% endif %}
         {% if products %}
 
         <div class="space-y-6">
@@ -112,10 +115,10 @@
 <span class="font-medium">Quantity:</span> {{ product.qty }}
                             </p>
 <p class="flex items-center justify-center sm:justify-start gap-2">
-<span class="font-medium">Price:</span> ₹{{ product.price }}
+<span class="font-medium">Price:</span> {{ product.price|price }}
                             </p>
 <p class="text-primary font-semibold text-base mt-2">
-<span class="text-on-surface-variant font-medium text-sm mr-1">Subtotal:</span> ₹{{ product.subtotal }}
+<span class="text-on-surface-variant font-medium text-sm mr-1">Subtotal:</span> {{ product.subtotal|price }}
                             </p>
 </div>
 </div>
@@ -130,7 +133,7 @@
         </div>
 <div class="total-box mt-10 p-8 bg-surface-container-high rounded-2xl border border-outline-variant/30 flex flex-col items-center sm:items-end">
 <div class="text-2xl font-bold text-on-surface mb-6">
-                Total: <span class="text-primary ml-2">₹{{ total }}</span>
+                Total: <span class="text-primary ml-2">{{ total|price }}</span>
 </div>
 <a class="checkout-btn inline-flex items-center justify-center px-10 py-4 bg-primary text-on-primary font-bold text-lg shadow-xl shadow-primary/20 hover:bg-primary-container hover:scale-[1.02] active:scale-[0.98] transition-all duration-300 w-full sm:w-auto rounded-xl" href="/checkout">
                 Proceed to Checkout
