@@ -82,6 +82,7 @@ REQUIRED_INDEXES = [
     ("customers", "idx_customers_phone_e164", "(phone_e164)"),
     ("products", "uq_products_slug", "UNIQUE (slug)"),
     ("products", "idx_products_category", "(category_id)"),
+    ("categories", "uq_categories_slug", "UNIQUE (slug)"),
 ]
 
 # EXAMPLE values only: replace with real numbers from your courier / run update_rates.py.
@@ -114,6 +115,73 @@ def run_schema_file(cur):
             except mysql.connector.Error as e:
                 # An existing table whose key types differ can reject a new FK; keep going.
                 print(f"  ! skipped statement ({e.msg}): {stmt.strip().splitlines()[0]}")
+
+
+SKIP_LINE = re.compile(r"^(PRIMARY|UNIQUE|INDEX|KEY|CONSTRAINT|FOREIGN|FULLTEXT|CHECK)\b", re.I)
+
+
+def schema_columns():
+    """{table: {column: definition}} for every CREATE TABLE in schema.sql."""
+    with open(os.path.join(HERE, "schema.sql"), encoding="utf-8") as fh:
+        sql = "\n".join(ln.split("--")[0] for ln in fh.read().splitlines())
+    tables = {}
+    for m in re.finditer(r"CREATE TABLE IF NOT EXISTS\s+`?(\w+)`?\s*\((.*?)\)\s*ENGINE", sql, re.S | re.I):
+        cols = {}
+        for line in m.group(2).split("\n"):
+            line = line.strip().rstrip(",")
+            if not line or SKIP_LINE.match(line):
+                continue
+            name, _, definition = line.partition(" ")
+            cols[name.strip("`")] = definition.strip()
+        tables[m.group(1)] = cols
+    return tables
+
+
+def relaxed(definition):
+    """A column definition that can be added to a table that already has rows."""
+    d = re.sub(r"\b(AUTO_INCREMENT|PRIMARY KEY|UNIQUE)\b", "", definition, flags=re.I)
+    d = re.sub(r"\bREFERENCES\b.*", "", d, flags=re.I)
+    if re.search(r"\bNOT NULL\b", d, re.I) and not re.search(r"\bDEFAULT\b", d, re.I):
+        d = re.sub(r"\bNOT NULL\b", "NULL", d, flags=re.I)
+    return " ".join(d.split())
+
+
+def sync_schema_columns(cur):
+    """Older databases can have tables with the same name but other columns (e.g. an old
+    `categories`). Add every column schema.sql expects; existing data is never touched."""
+    for table, cols in schema_columns().items():
+        have = existing_columns(cur, table)
+        if not have:
+            continue
+        for col, definition in cols.items():
+            if col not in have:
+                print(f"  + {table}.{col}")
+                cur.execute(f"ALTER TABLE `{table}` ADD COLUMN `{col}` {relaxed(definition)}")
+
+
+def backfill_categories(cur):
+    """Fill name/slug for categories coming from an older table layout."""
+    have = existing_columns(cur, "categories")
+    if "id" in have:
+        cur.execute("UPDATE categories SET category_id = id WHERE category_id IS NULL")
+    for old in ("category_name", "title", "cat_name"):
+        if old in have:
+            cur.execute(f"UPDATE categories SET name = `{old}` WHERE name IS NULL OR name = ''")
+    cur.execute("SELECT category_id, name, slug FROM categories")
+    rows = cur.fetchall()
+    used = {r[2] for r in rows if r[2]}
+    for i, (cid, name, slug) in enumerate(rows, 1):
+        if not name:
+            name = f"Category {cid or i}"
+            cur.execute("UPDATE categories SET name=%s WHERE category_id <=> %s AND (name IS NULL OR name='')",
+                        (name, cid))
+        if not slug:
+            base = slugify(name)
+            slug, n = base, 2
+            while slug in used:
+                slug, n = f"{base}-{n}", n + 1
+            used.add(slug)
+            cur.execute("UPDATE categories SET slug=%s WHERE category_id <=> %s AND slug IS NULL", (slug, cid))
 
 
 def existing_columns(cur, table):
@@ -176,6 +244,8 @@ def main():
     print("Creating missing tables ...")
     run_schema_file(cur)
 
+    sync_schema_columns(cur)
+
     for table, cols in REQUIRED_COLUMNS.items():
         have = existing_columns(cur, table)
         for col, definition in cols.items():
@@ -194,6 +264,7 @@ def main():
         cur.execute(f"ALTER TABLE `{table}` ADD {'UNIQUE ' if definition.startswith('UNIQUE') else ''}"
                     f"INDEX `{name}` {definition.replace('UNIQUE ', '')}")
 
+    backfill_categories(cur)
     backfill_products(cur)
 
     # Back-fill order codes for orders created before this migration.

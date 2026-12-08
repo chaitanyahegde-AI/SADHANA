@@ -54,6 +54,33 @@ def set_env_value(key, value):
     os.environ[key] = value
 
 
+NEW_DB = "sadhana_store"
+OLD_DB = "honey_business"
+
+
+def switch_to_new_db():
+    """Move an existing .env from the old honey_business database to a fresh sadhana_store one.
+    The old database is not changed or deleted."""
+    with open(ENV_PATH, encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
+    names = [ln.split("=", 1)[1].strip() for ln in lines if ln.startswith("DB_NAME=")]
+    if names and names[0] != OLD_DB:
+        return
+    lines = [ln for ln in lines if not ln.startswith("DB_NAME=")]
+    out, placed = [], False
+    for ln in lines:
+        out.append(ln)
+        if ln.startswith("DB_PASSWORD=") and not placed:
+            out.append(f"DB_NAME={NEW_DB}")
+            placed = True
+    if not placed:
+        out.append(f"DB_NAME={NEW_DB}")
+    with open(ENV_PATH, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(out) + "\n")
+    os.environ["DB_NAME"] = NEW_DB
+    say(f"Using a fresh database '{NEW_DB}'. Your old '{OLD_DB}' database is kept untouched.")
+
+
 def create_env():
     say("First-time setup")
     say("----------------")
@@ -204,6 +231,8 @@ def main():
     first_time = not os.path.exists(ENV_PATH)
     if first_time:
         create_env()
+    else:
+        switch_to_new_db()
     setup_database()
 
     if "--remove-demo" in args:

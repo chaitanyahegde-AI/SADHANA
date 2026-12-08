@@ -28,7 +28,7 @@ os.environ.setdefault("DB_USER", "root")
 
 import config  # noqa: E402
 
-if config.DB_NAME in ("honey_business", ""):
+if config.DB_NAME in ("honey_business", "sadhana_store", ""):
     raise SystemExit("Refusing to run tests on the real shop database")
 import migrate  # noqa: E402
 

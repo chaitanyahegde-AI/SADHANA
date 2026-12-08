@@ -25,7 +25,7 @@ No Razorpay anywhere.
 | `pricing.py` | The only place totals are computed: currency, shipping, GST |
 | `payments.py` | UPI link + QR, Stripe Checkout, PayPal Orders |
 | `schema.sql` | Full MySQL schema (fresh install) |
-| `migrate.py` | Upgrades your existing `honey_business` DB in place (adds columns/tables, never drops) |
+| `migrate.py` | Creates or upgrades the `sadhana_store` database in place (adds columns/tables, never drops) |
 | `update_rates.py` | Daily exchange-rate refresh |
 | `catalog.py` | Product listing queries: filters, sort, pagination, reviews, PIN-code delivery estimate |
 | `content.py` | **The words and numbers on the Home and About pages**: edit this file to change them |
@@ -47,7 +47,7 @@ You need **Python 3.11+** (tick "Add python.exe to PATH" when installing) and **
 2. The first time, it asks **only your MySQL password**. Everything else is automatic:
    * creates `.venv` and installs the packages,
    * writes `.env` (secret key, admin password and webhook token are generated),
-   * creates the `honey_business` database and all tables (or upgrades your existing one; it never deletes data),
+   * creates the `sadhana_store` database and all tables (an older `honey_business` database is left untouched),
    * if the products table is empty, adds demo products, reviews and orders so every page looks alive,
    * runs the full test suite on a separate `sadhana_test` database,
    * starts the store and opens http://localhost:5000/products in your browser.
@@ -97,7 +97,7 @@ Keep photos around 1600px wide and under 300 KB.
 
 ## Tests
 
-`TEST_SADHANA.bat` (or `./start.sh --test --no-run`). They run against `sadhana_test` and never touch `honey_business`.
+`TEST_SADHANA.bat` (or `./start.sh --test --no-run`). They run against `sadhana_test` and never touch `sadhana_store`.
 They cover: server-side totals ignoring a tampered client total, the owner alert payload, order saved
 when WhatsApp returns 500 or is unreachable, validation, rate limiting, the customer confirmation
 with the Pay Now button, the UPI pay page, admin mark-paid (login, CSRF, no double receipts),
