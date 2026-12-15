@@ -9,6 +9,7 @@ Later runs: checks the database is up to date and starts the store.
     python setup_sadhana.py --test    run the test suite only
     python setup_sadhana.py --no-run  setup only, don't start the server
     python setup_sadhana.py --remove-demo  delete the demo customers/orders/reviews
+    python setup_sadhana.py --reset-admin  make a new admin password and show it
 """
 import os
 import re
@@ -91,7 +92,7 @@ def create_env():
     generated = {
         "FLASK_SECRET_KEY": secrets.token_hex(32),
         "PUBLIC_BASE_URL": "http://localhost:5000",
-        "ADMIN_PASSWORD": secrets.token_urlsafe(9),
+        "ADMIN_PASSWORD": easy_password(),
         "DB_PASSWORD": password,
         "WA_VERIFY_TOKEN": secrets.token_urlsafe(16),
         # Filled in later by you (see the notes in .env); empty = safe defaults.
@@ -112,6 +113,35 @@ def create_env():
         os.environ[k] = v
     say(f"Saved your settings to {ENV_PATH}")
     return generated["ADMIN_PASSWORD"]
+
+
+def easy_password():
+    """Like hkdw-7rmx-p3ta: easy to read and type (no l/1/I or o/0 look-alikes)."""
+    abc = "abcdefghjkmnpqrstuvwxyz23456789"
+    return "-".join("".join(secrets.choice(abc) for _ in range(4)) for _ in range(3))
+
+
+def reset_admin():
+    """Write a new admin username/password into .env and show it."""
+    with open(ENV_PATH, encoding="utf-8-sig") as fh:
+        lines = fh.read().splitlines()
+    new = {"ADMIN_USERNAME": "admin", "ADMIN_PASSWORD": easy_password()}
+    for key, value in new.items():
+        for i, line in enumerate(lines):
+            if re.match(rf"^\s*{key}\s*=", line):
+                lines[i] = f"{key}={value}"
+                break
+        else:
+            lines.append(f"{key}={value}")
+    with open(ENV_PATH, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("\n".join(lines) + "\n")
+    say("")
+    say("=" * 60)
+    say("  New admin login (also saved in .env):")
+    say(f"     Username:  {new['ADMIN_USERNAME']}")
+    say(f"     Password:  {new['ADMIN_PASSWORD']}")
+    say("  Start the shop again with START_SADHANA.bat, then open /admin")
+    say("=" * 60)
 
 
 # ------------------------------------------------------------------ database
@@ -210,7 +240,11 @@ def start_server():
     say("=" * 60)
     say(f"  Sadhana Honey is running:  {url}/products")
     say(f"  Admin page:                {url}/admin")
-    say(f"  Admin login:               {config.ADMIN_USERNAME} / {config.ADMIN_PASSWORD}")
+    if config.ADMIN_PASSWORD:
+        say(f"  Admin username:            {config.ADMIN_USERNAME}")
+        say(f"  Admin password:            {config.ADMIN_PASSWORD}")
+    else:
+        say("  Admin login is OFF: run  START_SADHANA.bat --reset-admin  to make a password.")
     if config.WA_DRY_RUN:
         say("  WhatsApp: TEST MODE - messages are printed here, not sent.")
         say("            Fill WA_TOKEN, WA_PHONE_ID, OWNER_NUMBER in .env to send for real.")
@@ -229,6 +263,9 @@ def main():
     args = set(sys.argv[1:])
     os.chdir(HERE)
     first_time = not os.path.exists(ENV_PATH)
+    if "--reset-admin" in args and not first_time:
+        reset_admin()
+        sys.exit(0)
     if first_time:
         create_env()
     else:

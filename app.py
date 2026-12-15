@@ -757,6 +757,10 @@ def login():
         password = request.form.get("password") or ""
         if rate_limited(f"login:{request.remote_addr}", 10, 300):
             error = "Too many attempts. Please wait a few minutes."
+        elif admin_credentials_ok(credential, password):
+            # The shop owner signed in on the customer page: take them to the admin.
+            session["admin"] = True
+            return redirect(url_for("admin_dashboard"))
         else:
             conn = get_db()
             cursor = conn.cursor(dictionary=True)
@@ -1023,6 +1027,15 @@ def add_review():
 # =====================================================================
 # Admin
 # =====================================================================
+def admin_credentials_ok(username, password):
+    """Admin check: ignores spaces around what was typed and the case of the username."""
+    if not config.ADMIN_PASSWORD:
+        return False
+    user_ok = hmac.compare_digest((username or "").strip().lower(), config.ADMIN_USERNAME.strip().lower())
+    pass_ok = hmac.compare_digest((password or "").strip(), config.ADMIN_PASSWORD.strip())
+    return user_ok and pass_ok
+
+
 @app.route("/admin", methods=["GET", "POST"])
 def admin_login():
     if session.get("admin"):
@@ -1033,8 +1046,7 @@ def admin_login():
             error = "Admin login is disabled: set ADMIN_PASSWORD in .env."
         elif rate_limited(f"admin:{request.remote_addr}", 10, 300):
             error = "Too many attempts. Please wait a few minutes."
-        elif (hmac.compare_digest(request.form.get("username", ""), config.ADMIN_USERNAME)
-              and hmac.compare_digest(request.form.get("password", ""), config.ADMIN_PASSWORD)):
+        elif admin_credentials_ok(request.form.get("username"), request.form.get("password")):
             session["admin"] = True
             return redirect(url_for("admin_dashboard"))
         else:

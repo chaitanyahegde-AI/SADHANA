@@ -512,3 +512,22 @@ def test_all_pages_render(app_client):
     admin_login(app_client)
     for url in ["/admin/dashboard", "/admin/orders", "/admin/orders?status=paid", "/admin/products", "/admin/users"]:
         assert app_client.get(url).status_code == 200, url
+
+
+def test_admin_can_sign_in_anywhere(app_client):
+    """Owner typing the admin login on the customer Sign in page, with a capital and spaces, still gets in."""
+    import config
+    with app_client.session_transaction() as sess:
+        sess["csrf"] = "csrf-ok"
+    res = app_client.post("/login", data={"username": " Admin ", "password": config.ADMIN_PASSWORD + " ", "csrf": "csrf-ok"})
+    assert res.status_code == 302 and "/admin" in res.headers["Location"]
+    with app_client.session_transaction() as sess:
+        sess.clear()
+        sess["csrf"] = "csrf-ok"
+    res = app_client.post("/admin", data={"username": "ADMIN", "password": config.ADMIN_PASSWORD, "csrf": "csrf-ok"})
+    assert res.status_code == 302
+    with app_client.session_transaction() as sess:
+        sess.clear()
+        sess["csrf"] = "csrf-ok"
+    res = app_client.post("/admin", data={"username": "admin", "password": "wrong", "csrf": "csrf-ok"})
+    assert b"Invalid username or password" in res.data
