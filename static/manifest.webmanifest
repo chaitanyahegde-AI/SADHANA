@@ -1,0 +1,24 @@
+{
+  "name": "Sadhana Honey",
+  "short_name": "Sadhana",
+  "description": "Raw honey and kokum from the Malnad hills, bottled by hand.",
+  "id": "/",
+  "start_url": "/?source=app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FBF6EC",
+  "theme_color": "#FBF6EC",
+  "lang": "en-IN",
+  "categories": ["shopping", "food"],
+  "icons": [
+    {"src": "/static/images/app/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/static/images/app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/static/images/app/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "Shop", "url": "/products?source=app", "icons": [{"src": "/static/images/app/shortcut-96.png", "sizes": "96x96"}]},
+    {"name": "Cart", "url": "/cart", "icons": [{"src": "/static/images/app/shortcut-96.png", "sizes": "96x96"}]},
+    {"name": "My orders", "url": "/account/orders", "icons": [{"src": "/static/images/app/shortcut-96.png", "sizes": "96x96"}]}
+  ]
+}
