@@ -54,7 +54,7 @@
       <a href="{{ url_for('account_wishlist') }}">Wishlist</a>
       <a href="{{ url_for('dashboard') if logged_in else url_for('login') }}">{{ 'My account' if logged_in else 'Sign in' }}</a>
       <a href="{{ url_for('cart') }}">Cart ({{ cart_count }})</a>
-      <button type="button" class="install-link" data-install hidden><i class="bi bi-phone" aria-hidden="true"></i> Get the Sadhana app</button>
+      <button type="button" class="install-link" data-install-open><i class="bi bi-phone" aria-hidden="true"></i> Get the Sadhana app</button>
     </div>
   </div>
 </header>
@@ -75,7 +75,7 @@
       <div>
         <a class="brand brand-footer" href="{{ url_for('home') }}" aria-label="{{ store_name }}, home"><img class="brand-logo" src="{{ url_for('static', filename='images/logo.png') }}" alt="{{ store_name }}"></a>
         <p class="small" style="max-width:320px">Raw wild and hill honey from the Malnad forests of Karnataka. Order on the website, get updates on WhatsApp.</p>
-        <button type="button" class="btn btn-outline btn-sm install-btn" data-install hidden><i class="bi bi-phone" aria-hidden="true"></i>Get the app</button>
+        <button type="button" class="btn btn-outline btn-sm install-btn" data-install-open><i class="bi bi-phone" aria-hidden="true"></i>Get the app</button>
       </div>
       <div><h4>Shop</h4>
         <a href="{{ url_for('products_page', category='wild-honey') }}">Wild honey</a>
@@ -98,5 +98,31 @@
 {% endblock %}
 <script src="{{ url_for('static', filename='js/sadhana.js') }}" defer></script>
 {% block scripts %}{% endblock %}
+<div class="app-banner" data-app-banner hidden>
+  <img src="{{ url_for('static', filename='images/app/icon-192.png') }}" alt="" width="44" height="44">
+  <div class="app-banner-text"><b>Sadhana app</b><span>Shop from your home screen</span></div>
+  <button type="button" class="btn btn-primary btn-sm" data-install-open>Get app</button>
+  <button type="button" class="app-banner-x" data-app-banner-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+</div>
+<div class="app-sheet-backdrop" data-app-sheet hidden>
+  <div class="app-sheet" role="dialog" aria-modal="true" aria-labelledby="app-sheet-title">
+    <button type="button" class="app-sheet-x" data-app-sheet-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+    <img src="{{ url_for('static', filename='images/app/icon-192.png') }}" alt="" width="64" height="64">
+    <h2 id="app-sheet-title">Get the Sadhana app</h2>
+    <p class="muted">Free, no download from a store, takes 10 seconds.</p>
+    <ol class="app-steps" data-steps="ios" hidden>
+      <li>Tap the <b>Share</b> button <i class="bi bi-box-arrow-up" aria-hidden="true"></i> at the bottom of Safari.</li>
+      <li>Scroll down and tap <b>Add to Home Screen</b> <i class="bi bi-plus-square" aria-hidden="true"></i>.</li>
+      <li>Tap <b>Add</b>. The Sadhana icon appears on your home screen.</li>
+    </ol>
+    <ol class="app-steps" data-steps="other" hidden>
+      <li>Tap the browser menu <i class="bi bi-three-dots-vertical" aria-hidden="true"></i> (top right in Chrome).</li>
+      <li>Tap <b>Install app</b> or <b>Add to Home screen</b>.</li>
+      <li>Tap <b>Install</b>. The Sadhana icon appears on your home screen.</li>
+    </ol>
+    <p class="small muted" data-steps-note="other" hidden>Don't see it? Open this page in <b>Chrome</b> and try again.</p>
+    <button type="button" class="btn btn-primary btn-block" data-app-sheet-close>Got it</button>
+  </div>
+</div>
 </body>
 </html>

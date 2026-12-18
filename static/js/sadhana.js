@@ -206,22 +206,63 @@
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () { navigator.serviceWorker.register("/sw.js").catch(function () {}); });
   }
+  var q = function (sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); };
+  var standalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  var ua = navigator.userAgent || "";
+  var isIOS = /iphone|ipad|ipod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  var isPhone = /android|iphone|ipad|ipod|mobile/i.test(ua);
   var installEvent = null;
-  var installButtons = function () { return Array.prototype.slice.call(document.querySelectorAll("[data-install]")); };
-  window.addEventListener("beforeinstallprompt", function (e) {
-    e.preventDefault();
-    installEvent = e;
-    installButtons().forEach(function (b) { b.hidden = false; });
-  });
-  installButtons().forEach(function (b) {
-    b.addEventListener("click", function () {
-      if (!installEvent) return;
-      installEvent.prompt();
-      installEvent.userChoice.then(function () {
-        installEvent = null;
-        installButtons().forEach(function (x) { x.hidden = true; });
+  var banner = document.querySelector("[data-app-banner]");
+  var sheet = document.querySelector("[data-app-sheet]");
+  var store = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+                set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+
+  function hideAll() {
+    q("[data-install-open]").forEach(function (b) { b.hidden = true; });
+    if (banner) banner.hidden = true;
+    document.body.classList.remove("has-app-banner");
+  }
+  function showBanner() {
+    var snoozed = parseInt(store.get("sadhana-app-banner") || "0", 10);
+    if (!banner || !isPhone || store.get("sadhana-app-installed") || Date.now() < snoozed) return;
+    banner.hidden = false;
+    document.body.classList.add("has-app-banner");
+  }
+  function openSheet() {
+    if (!sheet) return;
+    var kind = isIOS ? "ios" : "other";
+    q("[data-steps]").forEach(function (o) { o.hidden = o.dataset.steps !== kind; });
+    q("[data-steps-note]").forEach(function (o) { o.hidden = o.dataset.stepsNote !== kind; });
+    sheet.hidden = false;
+    var close = sheet.querySelector("[data-app-sheet-close]");
+    if (close) close.focus();
+  }
+  function closeSheet() { if (sheet) sheet.hidden = true; }
+
+  if (standalone) {
+    hideAll();                                  // opened as the app: no install buttons
+  } else {
+    window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); installEvent = e; });
+    q("[data-install-open]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        if (installEvent) {                     // Android Chrome, Edge, Samsung: one-tap install
+          installEvent.prompt();
+          installEvent.userChoice.then(function (c) { if (c.outcome === "accepted") hideAll(); });
+          installEvent = null;
+        } else {
+          openSheet();                          // iPhone and other browsers: show the steps
+        }
       });
     });
-  });
-  window.addEventListener("appinstalled", function () { installButtons().forEach(function (x) { x.hidden = true; }); });
+    q("[data-app-sheet-close]").forEach(function (b) { b.addEventListener("click", closeSheet); });
+    if (sheet) sheet.addEventListener("click", function (e) { if (e.target === sheet) closeSheet(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeSheet(); });
+    var bx = document.querySelector("[data-app-banner-close]");
+    if (bx) bx.addEventListener("click", function () {
+      store.set("sadhana-app-banner", String(Date.now() + 14 * 24 * 3600 * 1000));   // ask again in 2 weeks
+      banner.hidden = true; document.body.classList.remove("has-app-banner");
+    });
+    window.addEventListener("appinstalled", function () { store.set("sadhana-app-installed", "1"); hideAll(); });
+    setTimeout(showBanner, 2500);
+  }
 })();

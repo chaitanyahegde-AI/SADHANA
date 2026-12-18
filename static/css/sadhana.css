@@ -671,3 +671,33 @@ table.table{width:100%;border-collapse:collapse;font-size:.92rem}
 /* ---------- "Get the app" buttons (shown only when Android can install the site) ---------- */
 .install-btn{margin-top:12px}
 .install-link{background:none;border:0;padding:12px 0;font:inherit;color:var(--primary);font-weight:600;text-align:left;cursor:pointer;display:flex;gap:8px;align-items:center}
+
+/* ---------- Get the app: bottom bar (phones) and how-to sheet ---------- */
+.app-banner{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:80;display:flex;align-items:center;gap:12px;
+  padding:10px 10px 10px 12px;border-radius:16px;background:#fff;border:1px solid var(--line);box-shadow:0 18px 40px -12px rgba(42,33,24,.35);
+  animation:bannerUp .4s cubic-bezier(.2,.7,.2,1)}
+.app-banner img{border-radius:12px;flex:none}
+.app-banner-text{display:flex;flex-direction:column;line-height:1.25;min-width:0;flex:1}
+.app-banner-text b{color:var(--ink);font-size:.95rem}
+.app-banner-text span{color:var(--muted);font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.app-banner .btn{border-radius:999px;flex:none}
+.app-banner-x{flex:none;width:34px;height:34px;border:0;background:none;color:var(--muted);cursor:pointer;border-radius:50%}
+.app-banner-x:hover{background:var(--subtle)}
+body.has-app-banner{padding-bottom:84px}
+@keyframes bannerUp{from{transform:translateY(120%);opacity:0}to{transform:none;opacity:1}}
+.app-sheet-backdrop{position:fixed;inset:0;z-index:90;background:rgba(20,12,4,.45);display:flex;align-items:flex-end;justify-content:center;padding:12px}
+.app-sheet-backdrop[hidden]{display:none}
+.app-sheet{position:relative;width:min(440px,100%);background:#fff;border-radius:20px;padding:26px 22px calc(20px + env(safe-area-inset-bottom));text-align:center;
+  box-shadow:0 30px 60px -20px rgba(0,0,0,.5);animation:bannerUp .35s cubic-bezier(.2,.7,.2,1)}
+.app-sheet img{border-radius:16px}
+.app-sheet h2{font-size:1.4rem;margin:12px 0 4px}
+.app-sheet-x{position:absolute;right:12px;top:12px;width:36px;height:36px;border:0;background:none;color:var(--muted);cursor:pointer;border-radius:50%}
+.app-steps{text-align:left;margin:18px 0;padding:0;list-style:none;counter-reset:step;display:grid;gap:12px}
+.app-steps li{counter-increment:step;position:relative;padding-left:38px;line-height:1.5;color:var(--ink-2);min-height:26px}
+.app-steps li::before{content:counter(step);position:absolute;left:0;top:0;width:26px;height:26px;border-radius:50%;background:var(--primary);color:#fff;
+  display:grid;place-items:center;font-weight:700;font-size:.85rem}
+.app-steps .bi{color:var(--primary)}
+.btn-block{width:100%;justify-content:center;margin-top:8px}
+@media (min-width:861px){.app-banner{display:none}body.has-app-banner{padding-bottom:0}.app-sheet-backdrop{align-items:center}}
+@media (display-mode: standalone){.install-btn,.install-link{display:none!important}}
+@media (prefers-reduced-motion:reduce){.app-banner,.app-sheet{animation:none}}

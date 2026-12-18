@@ -102,7 +102,7 @@ Keep photos around 1600px wide and under 300 KB.
 ## Android app
 
 The shop installs on Android phones as an app (its own icon, full screen, an offline screen).
-* Online with https: customers open the site in Chrome and tap **Get the app** (footer or menu) or Chrome menu → **Install app**.
+* Online with https: phone visitors see a **Get app** bar. Android Chrome installs in one tap; on iPhone and other browsers the button shows 3 simple steps.
 * Test at home: `START_SADHANA.bat --phone` shows an address like `http://192.168.1.5:5000` to open on a phone on the same Wi-Fi.
 * Files: `static/manifest.webmanifest`, `static/js/sw.js` (offline helper), `templates/offline.html`, icons in `static/images/app/`.
 
