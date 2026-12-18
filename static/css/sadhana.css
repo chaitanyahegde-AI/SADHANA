@@ -667,3 +667,7 @@ table.table{width:100%;border-collapse:collapse;font-size:.92rem}
   .book-progress{min-width:120px} .book-progress i{width:120px}
 }
 @media (prefers-reduced-motion:reduce){.book-on .book-stage{transition:none}.icon-btn.bump{animation:none}}
+
+/* ---------- "Get the app" buttons (shown only when Android can install the site) ---------- */
+.install-btn{margin-top:12px}
+.install-link{background:none;border:0;padding:12px 0;font:inherit;color:var(--primary);font-weight:600;text-align:left;cursor:pointer;display:flex;gap:8px;align-items:center}

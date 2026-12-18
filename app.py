@@ -278,6 +278,21 @@ def order_page(product_id):
     return redirect(url_for("product_detail", slug=product["slug"]), code=301)
 
 
+@app.route("/sw.js")
+def service_worker():
+    """The app's offline helper. Served from the site root so it covers every page."""
+    res = app.send_static_file("js/sw.js")
+    res.headers["Cache-Control"] = "no-cache"
+    res.headers["Content-Type"] = "application/javascript; charset=utf-8"
+    return res
+
+
+@app.route("/offline")
+def offline():
+    """Shown by the Android app when the phone has no internet."""
+    return render_template("offline.html")
+
+
 @app.route("/about")
 def about():
     return render_template("about.html")

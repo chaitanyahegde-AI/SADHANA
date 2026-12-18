@@ -10,6 +10,7 @@ Later runs: checks the database is up to date and starts the store.
     python setup_sadhana.py --no-run  setup only, don't start the server
     python setup_sadhana.py --remove-demo  delete the demo customers/orders/reviews
     python setup_sadhana.py --reset-admin  make a new admin password and show it
+    python setup_sadhana.py --phone        also open the shop to phones on the same Wi-Fi (for testing the app)
 """
 import os
 import re
@@ -231,7 +232,20 @@ def run_tests():
 
 
 # ------------------------------------------------------------------ start
-def start_server():
+def lan_ip():
+    """This computer's address on the home Wi-Fi, e.g. 192.168.1.5."""
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))   # no data is sent; this only picks the Wi-Fi network card
+        return s.getsockname()[0]
+    except OSError:
+        return None
+    finally:
+        s.close()
+
+
+def start_server(phone=False):
     import config
     from app import app
 
@@ -252,11 +266,17 @@ def start_server():
         say(f"  WhatsApp: LIVE - owner alerts go to {config.OWNER_NUMBER or '(OWNER_NUMBER not set!)'}")
     if not config.UPI_VPA:
         say("  UPI: set UPI_VPA in .env to show the UPI pay button / QR.")
+    if phone:
+        ip = lan_ip()
+        say("")
+        say("  PHONE TEST MODE (same Wi-Fi only):")
+        say(f"     On your phone open:  http://{ip}:{config.PORT}" if ip else "     Could not find this computer's Wi-Fi address.")
+        say("     If Windows asks about the firewall, click Allow (Private networks).")
     say("  Close this window (or press Ctrl+C) to stop the store.")
     say("=" * 60)
     if not os.environ.get("SADHANA_NO_BROWSER"):
         threading.Timer(1.5, lambda: webbrowser.open(f"{url}/products")).start()
-    app.run(host="127.0.0.1", port=config.PORT, debug=False)
+    app.run(host="0.0.0.0" if phone else "127.0.0.1", port=config.PORT, debug=False)
 
 
 def main():
@@ -284,7 +304,7 @@ def main():
             sys.exit(0 if ok else 1)
 
     if "--no-run" not in args:
-        start_server()
+        start_server(phone="--phone" in args)
 
 
 if __name__ == "__main__":

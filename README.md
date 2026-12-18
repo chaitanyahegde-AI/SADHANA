@@ -99,6 +99,13 @@ Keep photos around 1600px wide and under 300 KB.
 * Code: `templates/_book.html`, `static/js/book.js`, styles under "Product book" in `static/css/sadhana.css`.
 
 
+## Android app
+
+The shop installs on Android phones as an app (its own icon, full screen, an offline screen).
+* Online with https: customers open the site in Chrome and tap **Get the app** (footer or menu) or Chrome menu → **Install app**.
+* Test at home: `START_SADHANA.bat --phone` shows an address like `http://192.168.1.5:5000` to open on a phone on the same Wi-Fi.
+* Files: `static/manifest.webmanifest`, `static/js/sw.js` (offline helper), `templates/offline.html`, icons in `static/images/app/`.
+
 ## Before you launch
 
 1. Remove the demo customers, orders and reviews: `START_SADHANA.bat --remove-demo` (Mac/Linux: `./start.sh --remove-demo`).

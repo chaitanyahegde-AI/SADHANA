@@ -6,7 +6,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{{ store_name }}{% endblock %}</title>
 <meta name="description" content="{% block description %}Raw wild and hill honey from the Malnad forests of Karnataka, delivered across India.{% endblock %}">
-<meta name="theme-color" content="#140C04">
+<meta name="theme-color" content="#FBF6EC">
+<link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sadhana">
 <link rel="preload" href="{{ url_for('static', filename='vendor/fonts/dm-sans-latin-wght.woff2') }}" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="{{ url_for('static', filename='vendor/fonts/playfair-display-latin-wght.woff2') }}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons.min.css') }}">
@@ -50,6 +54,7 @@
       <a href="{{ url_for('account_wishlist') }}">Wishlist</a>
       <a href="{{ url_for('dashboard') if logged_in else url_for('login') }}">{{ 'My account' if logged_in else 'Sign in' }}</a>
       <a href="{{ url_for('cart') }}">Cart ({{ cart_count }})</a>
+      <button type="button" class="install-link" data-install hidden><i class="bi bi-phone" aria-hidden="true"></i> Get the Sadhana app</button>
     </div>
   </div>
 </header>
@@ -70,6 +75,7 @@
       <div>
         <a class="brand brand-footer" href="{{ url_for('home') }}" aria-label="{{ store_name }}, home"><img class="brand-logo" src="{{ url_for('static', filename='images/logo.png') }}" alt="{{ store_name }}"></a>
         <p class="small" style="max-width:320px">Raw wild and hill honey from the Malnad forests of Karnataka. Order on the website, get updates on WhatsApp.</p>
+        <button type="button" class="btn btn-outline btn-sm install-btn" data-install hidden><i class="bi bi-phone" aria-hidden="true"></i>Get the app</button>
       </div>
       <div><h4>Shop</h4>
         <a href="{{ url_for('products_page', category='wild-honey') }}">Wild honey</a>

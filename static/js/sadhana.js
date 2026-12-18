@@ -201,4 +201,27 @@
         .catch(function () { out.textContent = "Could not check right now. Please try again."; });
     });
   });
+
+  /* ---------- Android app (installable website) ---------- */
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () { navigator.serviceWorker.register("/sw.js").catch(function () {}); });
+  }
+  var installEvent = null;
+  var installButtons = function () { return Array.prototype.slice.call(document.querySelectorAll("[data-install]")); };
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault();
+    installEvent = e;
+    installButtons().forEach(function (b) { b.hidden = false; });
+  });
+  installButtons().forEach(function (b) {
+    b.addEventListener("click", function () {
+      if (!installEvent) return;
+      installEvent.prompt();
+      installEvent.userChoice.then(function () {
+        installEvent = null;
+        installButtons().forEach(function (x) { x.hidden = true; });
+      });
+    });
+  });
+  window.addEventListener("appinstalled", function () { installButtons().forEach(function (x) { x.hidden = true; }); });
 })();
