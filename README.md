@@ -99,6 +99,27 @@ Keep photos around 1600px wide and under 300 KB.
 * Code: `templates/_book.html`, `static/js/book.js`, styles under "Product book" in `static/css/sadhana.css`.
 
 
+## React cart and admin
+
+The cart page and the admin Orders, Products and Customers screens run on React; every other page is unchanged.
+
+- Cart: change quantities and remove items without reloading, with **Undo** after a remove. The header bag count updates too.
+- Orders: status tabs and search with no reload. Mark paid / shipped / delivered / cancel right in the row. New orders show up by themselves every minute.
+- Products: edit price, stock (+/-), page colour and the Live switch. Edited rows are highlighted; save one at a time or use **Save all**.
+- Customers: search, filters, click a column to sort, **Export CSV**.
+
+The built file `static/react/sadhana-react.js` is committed, so running the shop **never needs Node**. If that script fails to load, the old server pages still work underneath.
+
+To change the React code (only then you need Node 18+):
+
+```
+cd frontend
+npm install
+npm run build
+```
+
+Code is in `frontend/src/` (`Cart.jsx`, `admin/*.jsx`). It talks to small JSON endpoints in `app.py` (`/api/cart...`, `/api/admin/...`) that use the same login and CSRF protection as the forms.
+
 ## Android app
 
 The shop installs on Android phones as an app (its own icon, full screen, an offline screen).

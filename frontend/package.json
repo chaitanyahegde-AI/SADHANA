@@ -1,0 +1,19 @@
+{
+  "name": "sadhana-react",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "React screens for the Sadhana cart and admin. Built into ../static/react/ (committed), so running the shop never needs Node.",
+  "scripts": {
+    "build": "vite build",
+    "watch": "vite build --watch"
+  },
+  "dependencies": {
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "4.7.0",
+    "vite": "5.4.21"
+  }
+}

@@ -399,7 +399,7 @@ def cart():
     shipping = Decimal(0) if total >= config.FREE_SHIPPING_ABOVE_INR else config.DOMESTIC_SHIPPING_INR
     return render_template("cart.html", lines=lines, total=total, shipping=shipping,
                            to_free=max(Decimal(0), config.FREE_SHIPPING_ABOVE_INR - total),
-                           suggestions=catalog.featured(4) if not lines else [])
+                           suggestions=catalog.featured(4) if not lines else [], react_data=_cart_json())
 
 
 @app.route("/remove_from_cart/<int:index>")
@@ -1141,10 +1141,7 @@ def admin_dashboard():
                            to_ship=to_ship, customers=customers, active="dashboard")
 
 
-@app.route("/admin/orders")
-def admin_orders():
-    require_admin()
-    status = request.args.get("status", "")
+def _admin_order_rows(status=""):
     where, params = "", ()
     if status in STATUS_LABELS:
         where, params = "WHERE o.order_status=%s", (status,)
@@ -1162,56 +1159,117 @@ def admin_orders():
         GROUP BY o.order_id
         ORDER BY o.order_id DESC
         LIMIT 200""", params)
-    counts = {r["order_status"]: r["n"] for r in _query("SELECT order_status, COUNT(*) n FROM orders GROUP BY order_status")}
     for r in rows:
         r["total_fmt"] = pricing.format_money(r.get("total") or 0, r.get("currency") or "INR")
-    return render_template("admin/orders.html", orders=rows, status=status, counts=counts,
-                           statuses=STATUS_LABELS, active="orders")
+    return rows
+
+
+def _admin_order_counts():
+    return {r["order_status"]: r["n"] for r in _query("SELECT order_status, COUNT(*) n FROM orders GROUP BY order_status")}
+
+
+@app.route("/admin/orders")
+def admin_orders():
+    require_admin()
+    status = request.args.get("status", "")
+    rows = _admin_order_rows(status)
+    return render_template("admin/orders.html", orders=rows, status=status, counts=_admin_order_counts(),
+                           statuses=STATUS_LABELS, active="orders",
+                           react_data={"orders": [_order_json(r) for r in (_admin_order_rows() if status else rows)],
+                                       "status": status,
+                                       "counts": _admin_order_counts(), "statuses": STATUS_LABELS,
+                                       "tones": STATUS_TONE})
+
+
+ORDER_ACTIONS = ("mark_paid", "mark_shipped", "mark_delivered", "cancel")
+
+
+def _order_action(order_id, action, data):
+    """Run one admin action on an order. Returns (changed, message, flash category)."""
+    if action == "mark_paid":
+        method = data.get("method", "upi")
+        if method not in ("upi", "bank", "stripe", "paypal"):
+            method = "upi"
+        ref = (data.get("ref") or "").strip()[:255] or None
+        changed = order_service.mark_paid(order_id, method, ref)
+        msg = "Marked paid. WhatsApp receipts sent." if changed else "That order was not awaiting payment."
+    elif action == "mark_shipped":
+        courier = (data.get("courier") or "").strip()[:100]
+        tracking_url = (data.get("tracking_url") or "").strip()[:500]
+        if tracking_url and not tracking_url.startswith(("https://", "http://")):
+            return False, "The tracking link must start with https://", "error"
+        changed = order_service.mark_shipped(order_id, courier, tracking_url or None)
+        msg = "Marked shipped. Customer notified on WhatsApp." if changed else "Only paid orders can be shipped."
+    elif action == "mark_delivered":
+        changed = order_service.mark_delivered(order_id)
+        msg = "Marked delivered." if changed else "Only shipped orders can be marked delivered."
+    else:
+        changed = order_service.cancel_order(order_id, "Cancelled by the store")
+        msg = "Order cancelled and stock restored." if changed else "Only unpaid orders can be cancelled here."
+    return changed, msg, "success" if changed else "info"
+
+
+def _order_form_route(order_id, action):
+    require_admin()
+    _, msg, cat = _order_action(order_id, action, request.form)
+    flash(msg, cat)
+    return redirect(request.referrer or url_for("admin_orders"))
 
 
 @app.post("/admin/orders/<int:order_id>/mark_paid")
 def admin_mark_paid(order_id):
-    require_admin()
-    method = request.form.get("method", "upi")
-    if method not in ("upi", "bank", "stripe", "paypal"):
-        method = "upi"
-    ref = (request.form.get("ref") or "").strip()[:255] or None
-    changed = order_service.mark_paid(order_id, method, ref)
-    flash("Marked paid. WhatsApp receipts sent." if changed else "That order was not awaiting payment.",
-          "success" if changed else "info")
-    return redirect(request.referrer or url_for("admin_orders"))
+    return _order_form_route(order_id, "mark_paid")
 
 
 @app.post("/admin/orders/<int:order_id>/mark_shipped")
 def admin_mark_shipped(order_id):
-    require_admin()
-    courier = (request.form.get("courier") or "").strip()[:100]
-    tracking_url = (request.form.get("tracking_url") or "").strip()[:500]
-    if tracking_url and not tracking_url.startswith(("https://", "http://")):
-        flash("The tracking link must start with https://", "error")
-        return redirect(request.referrer or url_for("admin_orders"))
-    changed = order_service.mark_shipped(order_id, courier, tracking_url or None)
-    flash("Marked shipped. Customer notified on WhatsApp." if changed else "Only paid orders can be shipped.",
-          "success" if changed else "info")
-    return redirect(request.referrer or url_for("admin_orders"))
+    return _order_form_route(order_id, "mark_shipped")
 
 
 @app.post("/admin/orders/<int:order_id>/mark_delivered")
 def admin_mark_delivered(order_id):
-    require_admin()
-    changed = order_service.mark_delivered(order_id)
-    flash("Marked delivered." if changed else "Only shipped orders can be marked delivered.",
-          "success" if changed else "info")
-    return redirect(request.referrer or url_for("admin_orders"))
+    return _order_form_route(order_id, "mark_delivered")
 
 
 @app.post("/admin/orders/<int:order_id>/cancel")
 def admin_cancel(order_id):
-    require_admin()
-    changed = order_service.cancel_order(order_id, "Cancelled by the store")
-    flash("Order cancelled and stock restored." if changed else "Only unpaid orders can be cancelled here.",
-          "success" if changed else "info")
-    return redirect(request.referrer or url_for("admin_orders"))
+    return _order_form_route(order_id, "cancel")
+
+
+def _update_product(pid, data):
+    """Save price / stock / live / page colour for one product. Returns an error message or None."""
+    stock = _int(data.get("stock"))
+    if stock is None or stock < 0 or stock > 100000:
+        return "Stock must be a whole number, 0 or more."
+    price = data.get("price")
+    try:
+        price = Decimal(str(price)) if price not in (None, "") else None
+    except InvalidOperation:
+        return "Price must be a number."
+    if price is not None and (price < 0 or price > 1000000):
+        return "Price looks wrong."
+    color = (data.get("flavour_color") or "").strip()
+    color = color if re.fullmatch(r"#[0-9A-Fa-f]{6}", color) else None
+    active = data.get("is_active")
+    active = 1 if active in (True, 1, "1", "on", "true") else 0
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("""UPDATE products SET stock=%s, price=COALESCE(%s, price), is_active=%s,
+                   flavour_color=COALESCE(%s, flavour_color) WHERE product_id=%s""",
+                (stock, price, active, color, pid))
+    conn.commit()
+    cur.close()
+    conn.close()
+    return None
+
+
+def _admin_product_rows():
+    products = catalog.list_products(per_page=500, sort="newest")["items"]
+    hidden = _query(catalog.BASE_SELECT + " WHERE COALESCE(p.is_active,1)=0")
+    sold = {r["product_id"]: int(r["n"]) for r in _query(
+        f"""SELECT oi.product_id, SUM(oi.quantity) n FROM order_items oi JOIN orders o ON o.order_id=oi.order_id
+            WHERE o.order_status IN {PAID} GROUP BY oi.product_id""")}
+    return products + [catalog._decorate(h) for h in hidden], sold
 
 
 @app.route("/admin/products", methods=["GET", "POST"])
@@ -1219,45 +1277,222 @@ def admin_products():
     require_admin()
     if request.method == "POST":
         pid = _int(request.form.get("product_id"))
-        stock = _int(request.form.get("stock"))
-        price = request.form.get("price")
-        try:
-            price = Decimal(price) if price else None
-        except InvalidOperation:
-            price = None
-        color = (request.form.get("flavour_color") or "").strip()
-        color = color if re.fullmatch(r"#[0-9A-Fa-f]{6}", color) else None
-        if pid and stock is not None and stock >= 0:
-            conn = get_db()
-            cur = conn.cursor()
-            cur.execute("""UPDATE products SET stock=%s, price=COALESCE(%s, price), is_active=%s,
-                           flavour_color=COALESCE(%s, flavour_color) WHERE product_id=%s""",
-                        (stock, price, 1 if request.form.get("is_active") else 0, color, pid))
-            conn.commit()
-            cur.close()
-            conn.close()
-            flash("Product updated.", "success")
+        if pid:
+            err = _update_product(pid, request.form)
+            flash(err or "Product updated.", "error" if err else "success")
         return redirect(url_for("admin_products"))
-    products = catalog.list_products(per_page=500, sort="newest")["items"]
-    hidden = _query(catalog.BASE_SELECT + " WHERE COALESCE(p.is_active,1)=0")
-    sold = {r["product_id"]: int(r["n"]) for r in _query(
-        f"""SELECT oi.product_id, SUM(oi.quantity) n FROM order_items oi JOIN orders o ON o.order_id=oi.order_id
-            WHERE o.order_status IN {PAID} GROUP BY oi.product_id""")}
-    return render_template("admin/products.html", products=products + [catalog._decorate(h) for h in hidden],
-                           sold=sold, active="products")
+    products, sold = _admin_product_rows()
+    return render_template("admin/products.html", products=products, sold=sold, active="products",
+                           react_data={"products": [_product_admin_json(p, sold) for p in products]})
 
 
-@app.route("/admin/users")
-def admin_users():
-    require_admin()
+def _admin_user_rows():
     users = _query(f"""SELECT c.customer_id, c.name, c.email, c.phone_e164, c.phone, c.created_at, c.wa_opt_in,
                              (c.password IS NOT NULL) AS has_account,
                              COUNT(o.order_id) AS orders,
                              COALESCE(SUM(CASE WHEN o.order_status IN {PAID} THEN o.total END), 0) AS spent
                       FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id
                       GROUP BY c.customer_id ORDER BY c.customer_id DESC LIMIT 500""")
+    return users
+
+
+@app.route("/admin/users")
+def admin_users():
+    require_admin()
+    users = _admin_user_rows()
     subscribers = _query("SELECT COUNT(*) n FROM newsletter", one=True)["n"]
-    return render_template("admin/users.html", users=users, subscribers=subscribers, active="users")
+    return render_template("admin/users.html", users=users, subscribers=subscribers, active="users",
+                           react_data={"users": [_user_json(u) for u in users], "subscribers": subscribers})
+
+
+# =====================================================================
+# JSON API for the React cart and admin screens (static/react/)
+# Same session, same CSRF token (sent in the X-CSRF-Token header).
+# =====================================================================
+def _money_str(amount, currency="INR"):
+    return pricing.format_money(Decimal(str(amount or 0)), currency or "INR")
+
+
+def _cart_json():
+    lines, total = _cart_view()
+    shipping = Decimal(0) if total >= config.FREE_SHIPPING_ABOVE_INR else config.DOMESTIC_SHIPPING_INR
+    if not lines:
+        shipping = Decimal(0)
+    to_free = max(Decimal(0), config.FREE_SHIPPING_ABOVE_INR - total)
+    return {
+        "lines": [{
+            "index": ln["index"],
+            "product_id": ln["product"]["product_id"],
+            "name": ln["product"]["name"],
+            "url": url_for("product_detail", slug=ln["product"]["slug"]),
+            "image": image_url(ln["product"].get("image")),
+            "price": _money_str(ln["product"]["price"]),
+            "in_stock": bool(ln["product"].get("in_stock")),
+            "qty": ln["qty"],
+            "line_total": _money_str(ln["line_total"]),
+        } for ln in lines],
+        "count": sum(ln["qty"] for ln in lines),
+        "subtotal": _money_str(total),
+        "shipping": "Free" if shipping == 0 else _money_str(shipping),
+        "free_shipping": shipping == 0 and bool(lines),
+        "to_free": _money_str(to_free) if to_free > 0 else None,
+        "free_progress": min(100, round(float(total) / float(config.FREE_SHIPPING_ABOVE_INR) * 100))
+        if config.FREE_SHIPPING_ABOVE_INR else 100,
+        "total": _money_str(total + shipping),
+        "checkout_url": url_for("checkout_page"),
+        "shop_url": url_for("products_page"),
+    }
+
+
+def _api_post():
+    """Every API write needs JSON plus the session's CSRF token."""
+    if not request.is_json:
+        abort(415)
+    check_csrf()
+    return request.get_json(silent=True) or {}
+
+
+@app.get("/api/cart")
+def api_cart():
+    return jsonify(_cart_json())
+
+
+@app.post("/api/cart/update")
+def api_cart_update():
+    data = _api_post()
+    pid, qty = _int(data.get("product_id")), _int(data.get("qty"), 1)
+    cart = cart_items()
+    idx = next((n for n, i in enumerate(cart) if i["product_id"] == pid), -1)   # by product: safe while rows move
+    if 0 <= idx < len(cart):
+        if qty <= 0:
+            cart.pop(idx)
+        else:
+            cart[idx]["qty"] = min(qty, 50)
+        session["cart"] = cart
+        session.modified = True
+    return jsonify(_cart_json())
+
+
+@app.post("/api/cart/add")
+def api_cart_add():
+    """Used by 'Undo' after a remove: puts the item back where it was."""
+    data = _api_post()
+    pid = _int(data.get("product_id"))
+    if pid is None or not catalog.products_by_ids([pid]):
+        abort(400)
+    qty = max(1, min(_int(data.get("qty"), 1), 50))
+    cart = cart_items()
+    if any(i["product_id"] == pid for i in cart):
+        _cart_add(pid, qty)
+    else:
+        at = _int(data.get("at"), len(cart))
+        cart.insert(max(0, min(at, len(cart))), {"product_id": pid, "qty": qty})
+        session["cart"] = cart
+        session.modified = True
+    return jsonify(_cart_json())
+
+
+# ------------------------------------------------------------------ admin
+def _api_admin():
+    if not session.get("admin"):
+        response = jsonify(error="Please sign in as admin again.")
+        response.status_code = 401
+        abort(response)
+
+
+def _iso(value):
+    return value.isoformat() if value else None
+
+
+def _order_json(r):
+    return {
+        "id": r["order_id"],
+        "code": r.get("order_code"),
+        "created": _iso(r.get("created_at")),
+        "created_label": dt_filter(r.get("created_at"), "%d %b %Y, %H:%M"),
+        "express": r.get("delivery_option") == "express",
+        "customer": r.get("customer_name") or r.get("account_name") or "",
+        "phone": r.get("phone_e164") or r.get("legacy_phone") or "",
+        "address": r.get("shipping_address") or r.get("legacy_address") or "",
+        "items": r.get("items") or "",
+        "last_wa": r.get("last_wa"),
+        "total": r.get("total_fmt") or _money_str(r.get("total"), r.get("currency")),
+        "method": (r.get("payment_method") or "").upper(),
+        "status": r.get("order_status"),
+        "ref": r.get("customer_payment_ref") or "",
+        "track_url": r.get("tracking_url") or "",
+    }
+
+
+def _product_admin_json(p, sold):
+    return {
+        "id": p["product_id"],
+        "name": p["name"],
+        "url": url_for("product_detail", slug=p["slug"]),
+        "category": p.get("category_name") or "",
+        "image": image_url(p.get("image")),
+        "price": str(p["price"]),
+        "stock": int(p["stock"] or 0),
+        "is_active": p.get("is_active") is None or bool(p.get("is_active")),
+        "flavour_color": p.get("flavour_color") or "#C8811A",
+        "sold": int(sold.get(p["product_id"], 0)),
+        "rating": round(float(p["avg_rating"]), 1) if p.get("review_count") else None,
+    }
+
+
+def _user_json(u):
+    return {
+        "id": u["customer_id"],
+        "name": u.get("name") or "",
+        "email": u.get("email") or "",
+        "phone": u.get("phone_e164") or u.get("phone") or "",
+        "account": bool(u.get("has_account")),
+        "wa": bool(u.get("wa_opt_in")),
+        "orders": int(u.get("orders") or 0),
+        "spent": float(u.get("spent") or 0),
+        "spent_label": _money_str(u.get("spent")),
+        "joined": _iso(u.get("created_at")),
+        "joined_label": dt_filter(u.get("created_at")),
+    }
+
+
+@app.get("/api/admin/orders")
+def api_admin_orders():
+    _api_admin()
+    rows = _admin_order_rows(request.args.get("status", ""))
+    return jsonify(orders=[_order_json(r) for r in rows], counts=_admin_order_counts())
+
+
+@app.post("/api/admin/orders/<int:order_id>/<action>")
+def api_admin_order_action(order_id, action):
+    _api_admin()
+    data = _api_post()
+    if action not in ORDER_ACTIONS:
+        abort(404)
+    changed, msg, cat = _order_action(order_id, action, data)
+    row = next((r for r in _admin_order_rows() if r["order_id"] == order_id), None)
+    return jsonify(ok=changed, message=msg, tone=cat, order=_order_json(row) if row else None,
+                   counts=_admin_order_counts())
+
+
+@app.post("/api/admin/products/<int:product_id>")
+def api_admin_product_save(product_id):
+    _api_admin()
+    data = _api_post()
+    if not _query("SELECT product_id FROM products WHERE product_id=%s", (product_id,), one=True):
+        return jsonify(ok=False, message="Product not found."), 404
+    err = _update_product(product_id, data)
+    if err:
+        return jsonify(ok=False, message=err), 400
+    products, sold = _admin_product_rows()
+    p = next((x for x in products if x["product_id"] == product_id), None)
+    return jsonify(ok=True, message="Saved.", product=_product_admin_json(p, sold) if p else None)
+
+
+@app.get("/api/admin/customers")
+def api_admin_customers():
+    _api_admin()
+    return jsonify(users=[_user_json(u) for u in _admin_user_rows()])
 
 
 @app.route("/admin/logout")

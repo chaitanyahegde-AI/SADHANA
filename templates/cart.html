@@ -4,6 +4,7 @@
 <div class="container page-head"><h1 style="font-size:clamp(1.8rem,3vw,2.6rem)">Your cart</h1></div>
 <div class="container" style="padding-bottom:64px">
 {% if lines %}
+<div data-react="cart" data-csrf="{{ csrf_token() }}">
 <div class="two-col">
   <div class="card">
     {% for ln in lines %}{% set p = ln.product %}
@@ -34,9 +35,11 @@
     <a class="btn btn-ghost btn-block" href="{{ url_for('products_page') }}" style="margin-top:8px">Continue shopping</a>
   </aside>
 </div>
+</div><script type="application/json" data-react-data>{{ react_data|tojson }}</script>
 {% else %}
 <div class="card empty"><i class="bi bi-bag" aria-hidden="true"></i><h2 style="margin-top:12px">Your cart is empty</h2><p class="muted">Pick a honey to get started.</p><a class="btn btn-primary" href="{{ url_for('products_page') }}">Shop honey</a></div>
 {% if suggestions %}<h2 style="margin-top:48px">Popular right now</h2><div class="grid grid-4">{% for p in suggestions %}{{ ui.product_card(p) }}{% endfor %}</div>{% endif %}
 {% endif %}
 </div>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='react/sadhana-react.js') }}" defer></script>{% endblock %}

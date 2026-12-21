@@ -1,5 +1,6 @@
 {% extends "admin/_layout.html" %}
 {% block admin %}
+<div data-react="orders" data-csrf="{{ csrf_token() }}">
 <h1 style="font-size:1.9rem">Orders</h1>
 <nav class="tabs-pills" aria-label="Filter by status">
   <a href="{{ url_for('admin_orders') }}" {% if not status %}aria-current="page"{% endif %}>All <span class="muted">{{ counts.values()|sum }}</span></a>
@@ -15,4 +16,6 @@
     <td>{{ ui.status_badge(o.order_status) }}{% if o.customer_payment_ref and o.order_status == 'pending_payment' %}<br><span class="small">UTR {{ o.customer_payment_ref }}</span>{% endif %}</td>
     <td>{% include "admin/_order_actions.html" %}</td></tr>
   {% else %}<tr><td colspan="6" class="muted">No orders here.</td></tr>{% endfor %}</tbody></table></div>
+</div><script type="application/json" data-react-data>{{ react_data|tojson }}</script>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='react/sadhana-react.js') }}" defer></script>{% endblock %}

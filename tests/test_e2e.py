@@ -531,3 +531,70 @@ def test_admin_can_sign_in_anywhere(app_client):
         sess["csrf"] = "csrf-ok"
     res = app_client.post("/admin", data={"username": "admin", "password": "wrong", "csrf": "csrf-ok"})
     assert b"Invalid username or password" in res.data
+
+
+# =============================================================== React cart + admin API
+H = {"X-CSRF-Token": "csrf-ok"}
+
+
+def test_react_cart_api(app_client):
+    with app_client.session_transaction() as s:
+        s["csrf"] = "csrf-ok"
+        s["cart"] = [{"product_id": 1, "qty": 1}, {"product_id": 2, "qty": 3}]
+    cart = app_client.get("/api/cart").get_json()
+    assert [ln["product_id"] for ln in cart["lines"]] == [1, 2] and cart["count"] == 4
+    assert cart["subtotal"].startswith("₹") and cart["total"].startswith("₹")
+
+    # writes need JSON + the CSRF token
+    assert app_client.post("/api/cart/update", json={"product_id": 2, "qty": 5}).status_code == 400
+    assert app_client.post("/api/cart/update", data={"product_id": 2, "qty": 5}, headers=H).status_code == 415
+
+    cart = app_client.post("/api/cart/update", json={"product_id": 2, "qty": 99}, headers=H).get_json()
+    assert cart["lines"][1]["qty"] == 50                       # capped
+    cart = app_client.post("/api/cart/update", json={"product_id": 1, "qty": 0}, headers=H).get_json()
+    assert [ln["product_id"] for ln in cart["lines"]] == [2]   # removed
+    cart = app_client.post("/api/cart/add", json={"product_id": 1, "qty": 1, "at": 0}, headers=H).get_json()
+    assert [ln["product_id"] for ln in cart["lines"]] == [1, 2]  # undo puts it back in place
+    assert app_client.post("/api/cart/add", json={"product_id": 999999}, headers=H).status_code == 400
+
+    page = app_client.get("/cart").get_data(as_text=True)
+    assert 'data-react="cart"' in page and "data-react-data" in page and "react/sadhana-react.js" in page
+
+
+def test_react_admin_api(app_client):
+    _, data = place(app_client)
+    order = db_one("SELECT * FROM orders WHERE order_code=%s", (data["order_id"],))
+    with app_client.session_transaction() as s:
+        s["csrf"] = "csrf-ok"
+    assert app_client.get("/api/admin/orders").status_code == 401
+    assert app_client.post(f"/api/admin/orders/{order['order_id']}/mark_paid", json={}, headers=H).status_code == 401
+    assert app_client.get("/api/admin/customers").status_code == 401
+
+    admin_login(app_client)
+    listing = app_client.get("/api/admin/orders").get_json()
+    assert any(o["code"] == data["order_id"] for o in listing["orders"]) and listing["counts"]["pending_payment"] >= 1
+
+    url = f"/api/admin/orders/{order['order_id']}"
+    assert app_client.post(url + "/mark_paid", json={}).status_code == 400            # no CSRF token
+    assert app_client.post(url + "/explode", json={}, headers=H).status_code == 404
+    res = app_client.post(url + "/mark_paid", json={"method": "upi", "ref": "UTR9"}, headers=H).get_json()
+    assert res["ok"] and res["order"]["status"] == "paid"
+    res = app_client.post(url + "/mark_paid", json={"method": "upi"}, headers=H).get_json()
+    assert not res["ok"]                                                                 # double click is harmless
+    res = app_client.post(url + "/mark_shipped", json={"courier": "DTDC", "tracking_url": "ftp://x"}, headers=H).get_json()
+    assert not res["ok"] and res["tone"] == "error"
+    res = app_client.post(url + "/mark_shipped", json={"courier": "DTDC", "tracking_url": "https://t.example/1"},
+                          headers=H).get_json()
+    assert res["ok"] and res["order"]["status"] == "shipped"
+
+    res = app_client.post("/api/admin/products/1", json={"price": "321.50", "stock": 7, "is_active": True,
+                                                          "flavour_color": "#AA5500"}, headers=H)
+    p = res.get_json()["product"]
+    assert p["price"] == "321.50" and p["stock"] == 7 and p["flavour_color"].upper() == "#AA5500"
+    assert app_client.post("/api/admin/products/1", json={"stock": -1}, headers=H).status_code == 400
+    assert app_client.post("/api/admin/products/999999", json={"stock": 1}, headers=H).status_code == 404
+
+    users = app_client.get("/api/admin/customers").get_json()["users"]
+    assert any(u["name"] == "Asha Rao" for u in users)
+    for url, screen in [("/admin/orders", "orders"), ("/admin/products", "products"), ("/admin/users", "customers")]:
+        assert f'data-react="{screen}"' in app_client.get(url).get_data(as_text=True)
