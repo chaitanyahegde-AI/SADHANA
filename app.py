@@ -541,7 +541,7 @@ def order_success(token):
 
 
 # =====================================================================
-# Payment page (PhonePe / UPI / PayPal), tracking, webhooks
+# Payment page (PhonePe / UPI), tracking, webhooks
 # =====================================================================
 @app.get("/pay/<token>")
 def pay_page(token):
@@ -556,7 +556,6 @@ def pay_page(token):
         qr = Markup(svg) if svg else None
     return render_template(
         "pay.html", order=order, upi_link=upi, upi_qr=qr, upi_vpa=config.UPI_VPA,
-        paypal=bool(config.PAYPAL_CLIENT_ID and config.PAYPAL_SECRET),
         phonepe=payments.phonepe_enabled() and order["currency"] == "INR",
         pending=request.args.get("status") == "pending",
         just_paid=request.args.get("status") == "success",
@@ -591,29 +590,6 @@ def pay_submit_utr(token):
         chat.post(order["order_id"], "customer", text)
         return redirect(url_for("pay_page", token=token, error="utr_saved"))
     return redirect(url_for("pay_page", token=token, error="utr_invalid"))
-
-
-@app.post("/pay/<token>/start")
-def pay_start(token):
-    """International orders: create a PayPal order and redirect."""
-    order = _order_or_404(token)
-    if order["order_status"] != "pending_payment" or order["currency"] == "INR":
-        return redirect(url_for("pay_page", token=token))
-    back = url_for("pay_page", token=token, _external=True)
-    try:
-        provider_id, url = payments.paypal_checkout_url(
-            order, url_for("paypal_return", token=token, _external=True), back + "?status=cancelled")
-    except Exception:
-        log.exception("could not start payment for %s", order["order_code"])
-        return redirect(url_for("pay_page", token=token, error="provider"))
-
-    conn = get_db()
-    cur = conn.cursor()
-    cur.execute("UPDATE orders SET provider_session_id=%s WHERE order_id=%s", (provider_id, order["order_id"]))
-    conn.commit()
-    cur.close()
-    conn.close()
-    return redirect(url, code=303)
 
 
 # ------------------------------------------------------------------ PhonePe (automatic UPI)
@@ -703,22 +679,6 @@ def phonepe_webhook():
         return jsonify(received=True)
     _phonepe_reconcile(order, mid)                    # the status API decides, not the webhook body
     return jsonify(received=True)
-
-
-@app.get("/pay/<token>/paypal/return")
-def paypal_return(token):
-    order = _order_or_404(token)
-    paypal_order_id = request.args.get("token", "")
-    if order["order_status"] == "pending_payment" and paypal_order_id == order["provider_session_id"]:
-        try:
-            capture_id, amount, currency = payments.paypal_capture(paypal_order_id)
-            if currency == order["currency"] and Decimal(amount) == Decimal(order["total"]):
-                order_service.mark_paid(order["order_id"], "paypal", capture_id, Decimal(amount), currency)
-                return redirect(url_for("pay_page", token=token, status="success"))
-            log.error("PayPal amount mismatch for %s: got %s %s", order["order_code"], amount, currency)
-        except payments.PaymentError:
-            log.exception("PayPal capture failed for %s", order["order_code"])
-    return redirect(url_for("pay_page", token=token, error="provider"))
 
 
 TIMELINE = [("pending_payment", "Order placed", "bi-receipt"), ("paid", "Payment received", "bi-credit-card-2-front"),
@@ -1168,7 +1128,7 @@ def admin_dashboard():
                             WHERE o.order_status IN {PAID} AND o.currency='INR' GROUP BY name ORDER BY amount DESC""")
     by_method = _query(f"""SELECT COALESCE(payment_method,'other') m, COUNT(*) n FROM orders
                           WHERE order_status IN {PAID} GROUP BY m ORDER BY n DESC""")
-    method_labels = {"upi": "UPI", "paypal": "PayPal", "cash": "Cash", "bank": "Bank transfer"}
+    method_labels = {"upi": "UPI", "phonepe": "UPI (PhonePe)", "cash": "Cash", "bank": "Bank transfer"}
     charts = {
         "revenue": {"labels": [d.strftime("%d %b") for d in days], "values": [daily.get(d, 0) for d in days]},
         "status": {"labels": [status_label(r["s"]) for r in by_status], "values": [r["n"] for r in by_status]},
@@ -1231,7 +1191,7 @@ def _order_action(order_id, action, data):
     """Run one admin action on an order. Returns (changed, message, flash category)."""
     if action == "mark_paid":
         method = data.get("method", "upi")
-        if method not in ("upi", "bank", "paypal"):
+        if method not in ("upi", "bank"):
             method = "upi"
         ref = (data.get("ref") or "").strip()[:255] or None
         changed = order_service.mark_paid(order_id, method, ref)

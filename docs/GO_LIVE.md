@@ -103,17 +103,8 @@ status service and checks the amount matches the order before marking it paid.
 ## Step 4: Selling abroad (off for now)
 
 The shop sells **within India only**: checkout shows only India and prices are in rupees.
-PayPal for customers abroad is already built in. When you want it:
-create a **PayPal Business** account, then developer.paypal.com → Apps & Credentials → **Live** → Create app,
-and in `.env`:
-```
-PAYPAL_CLIENT_ID=...
-PAYPAL_SECRET=...
-PAYPAL_API_BASE=https://api-m.paypal.com
-INTERNATIONAL_ENABLED=1
-```
-PayPal payments are confirmed automatically. Test first with sandbox keys
-(`PAYPAL_API_BASE=https://api-m.sandbox.paypal.com`).
+Selling abroad later needs an international payment provider added to the code; ask for it when
+you are ready.
 
 ---
 

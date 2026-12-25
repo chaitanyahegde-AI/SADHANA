@@ -57,11 +57,7 @@
     <div class="alert alert-info">UPI payments are being set up. We will message you on your order page with how to pay.</div>
     {% endif %}
     {% if order.currency != 'INR' %}
-    <section class="card card-pad" style="margin-top:24px">
-      <h2 style="font-size:1.25rem"><i class="bi bi-credit-card" aria-hidden="true"></i> Pay with PayPal or card</h2>
-      <p class="muted">You will be taken to a secure payment page and brought back here.</p>
-      <form method="post" action="{{ url_for('pay_start', token=order.pay_token) }}">{{ ui.csrf() }}<button class="btn btn-primary btn-lg" type="submit">Continue to payment <i class="bi bi-arrow-right" aria-hidden="true"></i></button></form>
-    </section>
+    <div class="alert alert-info">We will message you on your order page with how to pay for this order.</div>
     {% endif %}
   {% endif %}
   <p class="center small muted" style="margin-top:24px"><a href="{{ url_for('track', token=order.pay_token) }}">Track this order</a></p>

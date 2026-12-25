@@ -48,7 +48,7 @@
   <tr><td><a class="strong" href="{{ url_for('admin_messages', order=o.order_id) }}">{{ o.order_code }}</a><br><span class="small muted">{{ (o.paid_at or o.created_at)|dt }}</span></td>
     <td class="small"><span class="strong">{{ o.customer_name }}</span><br><span class="num">{{ o.phone_e164 or '' }}</span></td>
     <td class="num strong">{{ o.total_fmt }}</td>
-    <td class="small">{{ {'upi':'UPI','bank':'Bank transfer','stripe':'Card','paypal':'PayPal','phonepe':'PhonePe'}.get(o.payment_method, o.payment_method or '-') }}
+    <td class="small">{{ {'upi':'UPI','bank':'Bank transfer','stripe':'Card (old)','paypal':'PayPal (old)','phonepe':'PhonePe'}.get(o.payment_method, o.payment_method or '-') }}
       {% if o.customer_upi_id %}<br>From <span class="num">{{ o.customer_upi_id }}</span>{% endif %}
       {% if o.customer_payment_ref %}<br>UTR <span class="num">{{ o.customer_payment_ref }}</span>{% endif %}</td>
     <td>{{ ui.status_badge(o.order_status) }}</td></tr>

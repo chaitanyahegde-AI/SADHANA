@@ -1,5 +1,5 @@
 """End-to-end tests against a real MySQL/MariaDB database and a local fake of the
-PayPal API. Nothing is sent to the internet.
+PhonePe API. Nothing is sent to the internet.
 
     TEST_DB_PASSWORD=... pytest -q tests/
 
@@ -33,10 +33,9 @@ if config.DB_NAME in ("honey_business", "sadhana_store", ""):
 import migrate  # noqa: E402
 
 
-# ---------------------------------------------------------------- fake Meta / PayPal API
+# ---------------------------------------------------------------- fake PhonePe API
 class FakeAPI(BaseHTTPRequestHandler):
     requests = []          # every JSON body received
-    paypal_amount = {}
     phonepe = {"state": "COMPLETED", "amount": None, "token_calls": 0, "pays": []}
 
     def log_message(self, *a):
@@ -53,18 +52,6 @@ class FakeAPI(BaseHTTPRequestHandler):
     def do_POST(self):
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length) if length else b""
-        if self.path == "/v1/oauth2/token":                       # PayPal auth
-            return self._json(200, {"access_token": "pp-token"})
-        if self.path == "/v2/checkout/orders":                     # PayPal create
-            body = json.loads(raw)
-            FakeAPI.requests.append({"paypal_create": body})
-            return self._json(201, {"id": "PPORDER1", "status": "PAYER_ACTION_REQUIRED",
-                                    "links": [{"rel": "payer-action", "href": "https://paypal.test/approve"}]})
-        if self.path.startswith("/v2/checkout/orders/") and self.path.endswith("/capture"):
-            amt = FakeAPI.paypal_amount
-            return self._json(201, {"id": "PPORDER1", "status": "COMPLETED", "purchase_units": [
-                {"payments": {"captures": [{"id": "CAPTURE1", "amount": amt}]}}]})
-
         if self.path == "/v1/oauth/token":                         # PhonePe auth (form-encoded)
             from urllib.parse import parse_qs
             form = {k: v[0] for k, v in parse_qs(raw.decode()).items()}
@@ -353,28 +340,6 @@ def test_phase2_mark_shipped_sends_tracking(app_client):
     assert res.status_code == 200 and 'href="https://dhl.test/123"' in html and "Shipped" in html
 
 
-def test_phase2_paypal_flow(app_client, monkeypatch, fake_api):
-    monkeypatch.setattr(config, "INTERNATIONAL_ENABLED", True)
-    monkeypatch.setattr(config, "PAYPAL_CLIENT_ID", "id")
-    monkeypatch.setattr(config, "PAYPAL_SECRET", "secret")
-    monkeypatch.setattr(config, "PAYPAL_API_BASE", fake_api)
-    _, data = place(app_client, customer={"country": "AE", "dial_code": "+971", "phone": "50 123 4567",
-                                          "postal_code": "00000", "city": "Dubai"})
-    order = db_one("SELECT * FROM orders WHERE order_code=%s", (data["order_id"],))
-    assert order["currency"] == "AED"
-    token = order["pay_token"]
-    res = app_client.post(f"/pay/{token}/start")
-    assert res.status_code == 303 and res.headers["Location"] == "https://paypal.test/approve"
-    create = [r for r in FakeAPI.requests if "paypal_create" in r][-1]["paypal_create"]
-    assert create["purchase_units"][0]["amount"] == {"currency_code": "AED", "value": f"{order['total']:.2f}"}
-
-    FakeAPI.paypal_amount = {"currency_code": "AED", "value": f"{order['total']:.2f}"}
-    res = app_client.get(f"/pay/{token}/paypal/return?token=PPORDER1")
-    assert "status=success" in res.headers["Location"]
-    paid = db_one("SELECT * FROM orders WHERE order_id=%s", (order["order_id"],))
-    assert paid["order_status"] == "paid" and paid["payment_ref"] == "CAPTURE1"
-
-
 def test_whatsapp_is_gone(app_client):
     assert app_client.get("/webhook/whatsapp?hub.mode=subscribe").status_code == 404
     for url in ["/", "/checkout", "/privacy", "/refund-policy"]:
@@ -412,31 +377,32 @@ def test_phase3_international_off_by_default(app_client, monkeypatch):
     assert 'value="US"' not in html and 'value="IN"' in html
 
 
-def test_stripe_is_gone(app_client):
+def test_stripe_and_paypal_are_gone(app_client):
     assert app_client.post("/webhook/stripe", data=b"{}").status_code == 404
     import payments
     assert not hasattr(payments, "stripe_checkout_url") and not hasattr(config, "STRIPE_SECRET_KEY")
+    assert not hasattr(payments, "paypal_checkout_url") and not hasattr(config, "PAYPAL_CLIENT_ID")
     _, data = place(app_client)
     token = data["pay_url"].rsplit("/", 1)[1]
     html = app_client.get(f"/pay/{token}").get_data(as_text=True)
     assert "Pay by card" not in html and "PayPal" not in html
     with app_client.session_transaction() as sess:
         sess["csrf"] = "csrf-ok"
-    res = app_client.post(f"/pay/{token}/start", data={"csrf": "csrf-ok"})          # INR: no card checkout
-    assert res.status_code == 302 and res.headers["Location"].endswith(f"/pay/{token}")
+    assert app_client.post(f"/pay/{token}/start", data={"csrf": "csrf-ok"}).status_code == 404
+    assert app_client.get(f"/pay/{token}/paypal/return?token=X").status_code == 404
 
 
 def test_old_env_is_tidied_once(tmp_path, monkeypatch):
     import setup_sadhana
     env = tmp_path / ".env"
     env.write_text("DB_NAME=x\n# --- International payments: stripe | paypal\nINTL_PROVIDER=stripe\n"
-                   "STRIPE_SECRET_KEY=sk_live_abc\nSTRIPE_WEBHOOK_SECRET=whsec\nPAYPAL_CLIENT_ID=\n"
+                   "STRIPE_SECRET_KEY=sk_live_abc\nSTRIPE_WEBHOOK_SECRET=whsec\nPAYPAL_CLIENT_ID=\nPAYPAL_SECRET=\n"
                    "INTERNATIONAL_ENABLED=1\n", encoding="utf-8")
     monkeypatch.setattr(setup_sadhana, "ENV_PATH", str(env))
     setup_sadhana.drop_stripe_settings()
     text = env.read_text(encoding="utf-8")
     assert "STRIPE" not in text and "INTL_PROVIDER" not in text and "INTERNATIONAL_ENABLED=0" in text
-    assert "DB_NAME=x" in text and "PAYPAL_CLIENT_ID=" in text
+    assert "DB_NAME=x" in text and "PAYPAL" not in text
     env.write_text(text.replace("INTERNATIONAL_ENABLED=0", "INTERNATIONAL_ENABLED=1"), encoding="utf-8")
     setup_sadhana.drop_stripe_settings()                               # owner turned it back on: left alone
     assert "INTERNATIONAL_ENABLED=1" in env.read_text(encoding="utf-8")

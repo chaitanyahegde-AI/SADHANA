@@ -49,7 +49,6 @@ SMTP_FROM = os.environ.get("SMTP_FROM", "")
 UPI_VPA = os.environ.get("UPI_VPA", "")                      # e.g. sadhanahoney@okhdfcbank
 UPI_PAYEE_NAME = os.environ.get("UPI_PAYEE_NAME", STORE_NAME)
 
-# International (off for now): PayPal, used only when INTERNATIONAL_ENABLED is on.
 # PhonePe Payment Gateway (India, automatic UPI confirmation). From PhonePe Business > Developer settings.
 PHONEPE_CLIENT_ID = os.environ.get("PHONEPE_CLIENT_ID", "")
 PHONEPE_CLIENT_SECRET = os.environ.get("PHONEPE_CLIENT_SECRET", "")
@@ -63,9 +62,6 @@ _PP = {"production": ("https://api.phonepe.com/apis/pg", "https://api.phonepe.co
 PHONEPE_API_BASE = os.environ.get("PHONEPE_API_BASE", _PP.get(PHONEPE_ENV, _PP["sandbox"])[0]).rstrip("/")
 PHONEPE_OAUTH_BASE = os.environ.get("PHONEPE_OAUTH_BASE", _PP.get(PHONEPE_ENV, _PP["sandbox"])[1]).rstrip("/")
 
-PAYPAL_CLIENT_ID = os.environ.get("PAYPAL_CLIENT_ID", "")
-PAYPAL_SECRET = os.environ.get("PAYPAL_SECRET", "")
-PAYPAL_API_BASE = os.environ.get("PAYPAL_API_BASE", "https://api-m.sandbox.paypal.com").rstrip("/")
 
 # ---------------------------------------------------------------- Pricing (Phase 3)
 BASE_CURRENCY = "INR"                    # products.price is stored in INR

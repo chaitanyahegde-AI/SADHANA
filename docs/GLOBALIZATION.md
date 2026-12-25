@@ -73,7 +73,7 @@ dashboard. From now on secrets live only in environment variables.
    must say *"Supply meant for export under LUT without payment of IGST"*.
 4. **Bank / foreign payments**: tell your bank you're receiving export proceeds. Foreign money
    must be realised within the RBI time limit, and you'll need e-BRC/FIRA proofs, which your
-   bank or PayPal provides. Ask your CA which purpose code applies.
+   bank or payment provider gives you. Ask your CA which purpose code applies.
 5. **Food-specific (honey)**:
    * **FSSAI** licence (you likely have one for domestic sales). Exporters typically need a
      **Central** licence; confirm with your CA/FSSAI consultant.
@@ -107,17 +107,10 @@ then Singapore, then the US/UK once the FDA/UK paperwork is sorted.
   personal account. Get a merchant VPA from your bank's merchant QR, or from PhonePe Business, Paytm for
   Business or BharatPe.
 
-### International: PayPal (built in, off until `INTERNATIONAL_ENABLED=1`)
-* **PayPal** is the realistic choice for an Indian seller receiving foreign payments:
-  1. Open a **PayPal Business** account (India), link your bank, and complete KYC including the export
-     purpose code.
-  2. developer.paypal.com → Apps & Credentials → create an app → `PAYPAL_CLIENT_ID`, `PAYPAL_SECRET`.
-     Use the sandbox keys + `PAYPAL_API_BASE=https://api-m.sandbox.paypal.com` first, then live keys +
-     `https://api-m.paypal.com`.
-  3. No webhook is needed: the app captures the payment when the customer returns from PayPal
-     and checks the amount and currency before marking the order paid.
-* Customer flow: order page "Pay now" → `/pay/<token>` → PayPal (account or card) → order marked
-  paid → receipt posted on the order page.
+### International payments (not built yet)
+* There is no international payment provider in the shop right now (Stripe and PayPal were removed).
+  When you decide to sell abroad, ask for one to be added. PayPal Business is the usual choice for an
+  Indian seller receiving foreign payments; Stripe is invite-only for Indian businesses.
 
 ---
 
@@ -125,7 +118,7 @@ then Singapore, then the US/UK once the FDA/UK paperwork is sorted.
 
 1. Product prices stay in **INR** in the `products` table, so you have one price list to maintain.
 2. `exchange_rates` holds "1 INR = x USD/EUR/...". `update_rates.py` refreshes it daily and adds a
-   `FX_MARKUP` (default 3 %) to cover card/PayPal conversion fees.
+   `FX_MARKUP` (default 3 %) to cover currency conversion fees.
 3. Visitors see prices in their currency (auto via Cloudflare country, or the dropdown).
 4. At checkout the **delivery country decides**: India → INR + UPI; elsewhere → the visitor's
    chosen currency, else the country's own currency, else **USD**.
@@ -176,7 +169,7 @@ then Singapore, then the US/UK once the FDA/UK paperwork is sorted.
 4. [ ] Part B paperwork done: GST, IEC, LUT, FSSAI/EIC/APEDA as advised, courier account
 5. [ ] Choose 1-2 countries and confirm honey import rules with the courier
 6. [ ] Real shipping rates in `shipping_rates`, real weights in `products.weight_grams`
-7. [ ] PayPal live keys, `INTERNATIONAL_ENABLED=1`; test a real small international payment and refund it
+7. [ ] International payment provider added and live, `INTERNATIONAL_ENABLED=1`; test a real small international payment and refund it
 8. [ ] Legal pages filled and reviewed; translations approved
 9. [ ] `INTERNATIONAL_ENABLED=1`, and limit `pricing.COUNTRIES` to the countries you confirmed
 10. [ ] Send a test parcel to a friend abroad before announcing

@@ -119,16 +119,18 @@ def drop_stripe_settings():
     still have the Stripe lines and INTERNATIONAL_ENABLED=1; tidy them once."""
     with open(ENV_PATH, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
-    old = ("STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "INTL_PROVIDER")
+    old = ("STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "INTL_PROVIDER", "PAYPAL_CLIENT_ID", "PAYPAL_SECRET",
+           "PAYPAL_API_BASE")
     if not any(re.match(rf"^\s*{k}\s*=", ln) for ln in lines for k in old):
         return
     lines = [ln for ln in lines if not any(re.match(rf"^\s*{k}\s*=", ln) for k in old)
-             and "International payments: stripe" not in ln]
+             and "International payments: stripe" not in ln and "PayPal for customers outside India" not in ln
+             and "api-m.sandbox.paypal.com" not in ln]
     lines = ["INTERNATIONAL_ENABLED=0" if re.match(r"^\s*INTERNATIONAL_ENABLED\s*=", ln) else ln for ln in lines]
     with open(ENV_PATH, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(lines) + "\n")
     os.environ["INTERNATIONAL_ENABLED"] = "0"
-    say("  Stripe removed and international selling switched off (India only). See .env to turn it back on.")
+    say("  Stripe and PayPal removed; the shop sells within India only (UPI).")
 
 
 def ensure_push_keys():

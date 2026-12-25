@@ -3,8 +3,7 @@
 India        -> PhonePe Payment Gateway when PHONEPE_* is set: UPI / cards, confirmed automatically
                 (webhook + status check). Always also: UPI intent link + QR to your UPI ID, which
                 you confirm on the admin page (the backup when PhonePe isn't set up).
-International -> PayPal Orders v2 (confirmed when we capture on return). Off unless
-                INTERNATIONAL_ENABLED is on.
+No card-only or international provider for now: the shop sells within India.
 """
 import hashlib
 import hmac
@@ -54,60 +53,6 @@ def upi_qr_svg(link):
         return None
     img = qrcode.make(link, image_factory=qrcode.image.svg.SvgPathImage, box_size=8)
     return img.to_string(encoding="unicode")
-
-
-# ------------------------------------------------------------------ PayPal
-def _paypal_token():
-    if not (config.PAYPAL_CLIENT_ID and config.PAYPAL_SECRET):
-        raise PaymentError("PAYPAL_CLIENT_ID / PAYPAL_SECRET are not configured")
-    resp = requests.post(f"{config.PAYPAL_API_BASE}/v1/oauth2/token",
-                         auth=(config.PAYPAL_CLIENT_ID, config.PAYPAL_SECRET),
-                         data={"grant_type": "client_credentials"}, timeout=15)
-    if not resp.ok:
-        raise PaymentError(f"PayPal auth failed: HTTP {resp.status_code}")
-    return resp.json()["access_token"]
-
-
-def paypal_checkout_url(order, return_url, cancel_url):
-    token = _paypal_token()
-    body = {
-        "intent": "CAPTURE",
-        "purchase_units": [{
-            "reference_id": order["order_code"],
-            "custom_id": str(order["order_id"]),
-            "description": f"{config.STORE_NAME} order {order['order_code']}",
-            "amount": {"currency_code": order["currency"], "value": f"{Decimal(order['total']):.2f}"},
-        }],
-        "payment_source": {"paypal": {"experience_context": {
-            "brand_name": config.STORE_NAME, "user_action": "PAY_NOW",
-            "shipping_preference": "NO_SHIPPING",
-            "return_url": return_url, "cancel_url": cancel_url,
-        }}},
-    }
-    resp = requests.post(f"{config.PAYPAL_API_BASE}/v2/checkout/orders", json=body, timeout=15,
-                         headers={"Authorization": f"Bearer {token}"})
-    if not resp.ok:
-        raise PaymentError(f"PayPal create order failed: HTTP {resp.status_code} {resp.text[:300]}")
-    data = resp.json()
-    link = next((l["href"] for l in data.get("links", []) if l.get("rel") in ("payer-action", "approve")), None)
-    if not link:
-        raise PaymentError("PayPal returned no approval link")
-    return data["id"], link
-
-
-def paypal_capture(paypal_order_id):
-    """Returns (capture_id, amount_str, currency) when COMPLETED, else raises PaymentError."""
-    token = _paypal_token()
-    resp = requests.post(f"{config.PAYPAL_API_BASE}/v2/checkout/orders/{paypal_order_id}/capture",
-                         timeout=20, headers={"Authorization": f"Bearer {token}",
-                                              "Content-Type": "application/json"})
-    data = resp.json() if resp.content else {}
-    if not resp.ok and not any(d.get("issue") == "ORDER_ALREADY_CAPTURED" for d in data.get("details", [])):
-        raise PaymentError(f"PayPal capture failed: HTTP {resp.status_code} {resp.text[:300]}")
-    if data.get("status") != "COMPLETED":
-        raise PaymentError(f"PayPal order status is {data.get('status')}")
-    capture = data["purchase_units"][0]["payments"]["captures"][0]
-    return capture["id"], capture["amount"]["value"], capture["amount"]["currency_code"]
 
 
 # ------------------------------------------------------------------ PhonePe Payment Gateway (Standard Checkout v2)

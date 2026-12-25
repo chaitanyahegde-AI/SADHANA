@@ -10,8 +10,7 @@ the website, with no WhatsApp or other app needed:
    (order placed, payment received, shipped with tracking, delivered).
 3. India pays by **PhonePe Payment Gateway** (UPI confirmed automatically, when `PHONEPE_*` is set) or by
    **UPI QR** to your UPI ID (the owner confirms in Admin > Payments). No cash on delivery.
-   The shop sells **within India only** for now; PayPal for customers abroad is built in but switched off
-   (`INTERNATIONAL_ENABLED=0`).
+   The shop sells **within India only** for now (`INTERNATIONAL_ENABLED=0`).
 4. The owner reads and answers messages in **Admin > Messages** (unread count in the side menu).
    **Admin > Payments** splits orders into Unpaid (with the customer's UPI ID and UTR), Paid and Not seen
    (customers who haven't opened your latest update: notify again, Text or Call them).
@@ -29,7 +28,7 @@ No Razorpay anywhere.
 | `notify.py` | Phone/browser notifications (Web Push) and optional email when the shop posts an update |
 | `orders.py` | Create order, idempotent `mark_paid` / `mark_shipped` / `mark_delivered` / `cancel`, automatic order updates |
 | `pricing.py` | The only place totals are computed: currency, shipping, GST |
-| `payments.py` | PhonePe Payment Gateway, UPI link + QR, PayPal Orders (international, off for now) |
+| `payments.py` | PhonePe Payment Gateway, UPI link + QR |
 | `schema.sql` | Full MySQL schema (fresh install) |
 | `migrate.py` | Creates or upgrades the `sadhana_store` database in place (adds columns/tables, never drops) |
 | `update_rates.py` | Daily exchange-rate refresh |
@@ -42,7 +41,7 @@ No Razorpay anywhere.
 | `templates/` | Every page: `home`, `products`, `product`, `cart`, `checkout`, `order_success`, `pay`, `track`, `reviews`, `about`, `account/*`, `auth/*`, `admin/*`, `legal/*` |
 | `docs/GLOBALIZATION.md` | Hosting, export paperwork, payments, shipping, tax, legal: step by step |
 | `START_SADHANA.bat`, `setup_sadhana.py` | One-click setup + start |
-| `tests/test_e2e.py` | End-to-end tests against real MySQL + a fake PayPal API |
+| `tests/test_e2e.py` | End-to-end tests against real MySQL + a fake PhonePe API |
 
 ## Start it (Windows): one double-click
 
@@ -68,7 +67,7 @@ To go live, open `.env` in Notepad, fill these lines, then run `START_SADHANA.ba
 | Line in `.env` | What to put |
 |---|---|
 | `UPI_VPA` | Your business UPI ID, e.g. `sadhanahoney@okhdfcbank` |
-| `PAYPAL_*`, `INTERNATIONAL_ENABLED` | Only when you start selling abroad (off for now: India only) |
+| `PHONEPE_*` | Only when PhonePe Payment Gateway is activated (automatic UPI confirmation) |
 | `PUBLIC_BASE_URL` | Your real `https://` domain once the site is online |
 
 Forgot the MySQL password you typed, or it changed? Edit `DB_PASSWORD` in `.env`, or delete `.env` and run the batch file again.
@@ -142,8 +141,8 @@ The shop installs on Android phones as an app (its own icon, full screen, an off
 They cover: server-side totals ignoring a tampered client total, the first order message,
 validation, rate limiting, order-page messages both ways (CSRF, admin login, unread counts),
 the UPI pay page and UTR message, admin mark-paid (login, CSRF, no double receipts), shipped +
-tracking + delivered messages, PhonePe pay/return/webhook (pending, failed, wrong amount), the PayPal
-create/capture flow, verified-buyer reviews and moderation, sample-data removal, per-country quotes,
+tracking + delivered messages, PhonePe pay/return/webhook (pending, failed, wrong amount),
+verified-buyer reviews and moderation, sample-data removal, per-country quotes,
 international on/off, the React cart/admin API, and a smoke test that opens every store, account and admin page.
 
 ## API: `POST /checkout`
