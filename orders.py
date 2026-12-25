@@ -78,6 +78,18 @@ def items_text(items):
     return ", ".join(f"{it['product_name']} x{it['quantity']}" for it in items)
 
 
+def load_order_by_code(order_code):
+    conn = get_db()
+    cur = conn.cursor()
+    try:
+        cur.execute("SELECT order_id FROM orders WHERE order_code=%s", (order_code,))
+        row = cur.fetchone()
+    finally:
+        cur.close()
+        conn.close()
+    return load_order(row[0]) if row else None
+
+
 def load_order(order_id=None, pay_token=None):
     conn = get_db()
     cur = conn.cursor(dictionary=True)
@@ -219,7 +231,8 @@ def notify_placed(order):
 
 
 def notify_paid(order):
-    method = {"upi": "UPI", "bank": "bank transfer", "stripe": "card", "paypal": "PayPal"}.get(
+    method = {"upi": "UPI", "bank": "bank transfer", "stripe": "card", "paypal": "PayPal",
+              "phonepe": "UPI (PhonePe)"}.get(
         (order.get("payment_method") or "").lower(), (order.get("payment_method") or "").upper())
     messages.post(order["order_id"], "store", (
         f"Payment of {order['total_fmt']} received by {method}. Thank you! "

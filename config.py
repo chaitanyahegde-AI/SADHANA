@@ -50,6 +50,19 @@ UPI_VPA = os.environ.get("UPI_VPA", "")                      # e.g. sadhanahoney
 UPI_PAYEE_NAME = os.environ.get("UPI_PAYEE_NAME", STORE_NAME)
 
 # International: "stripe" or "paypal" (Stripe is invite-only for Indian businesses).
+# PhonePe Payment Gateway (India, automatic UPI confirmation). From PhonePe Business > Developer settings.
+PHONEPE_CLIENT_ID = os.environ.get("PHONEPE_CLIENT_ID", "")
+PHONEPE_CLIENT_SECRET = os.environ.get("PHONEPE_CLIENT_SECRET", "")
+PHONEPE_CLIENT_VERSION = os.environ.get("PHONEPE_CLIENT_VERSION", "1")
+PHONEPE_ENV = os.environ.get("PHONEPE_ENV", "sandbox").lower()          # sandbox | production
+# The username + password you choose when adding the webhook in the PhonePe dashboard.
+PHONEPE_WEBHOOK_USER = os.environ.get("PHONEPE_WEBHOOK_USER", "")
+PHONEPE_WEBHOOK_PASSWORD = os.environ.get("PHONEPE_WEBHOOK_PASSWORD", "")
+_PP = {"production": ("https://api.phonepe.com/apis/pg", "https://api.phonepe.com/apis/identity-manager"),
+       "sandbox": ("https://api-preprod.phonepe.com/apis/pg-sandbox", "https://api-preprod.phonepe.com/apis/pg-sandbox")}
+PHONEPE_API_BASE = os.environ.get("PHONEPE_API_BASE", _PP.get(PHONEPE_ENV, _PP["sandbox"])[0]).rstrip("/")
+PHONEPE_OAUTH_BASE = os.environ.get("PHONEPE_OAUTH_BASE", _PP.get(PHONEPE_ENV, _PP["sandbox"])[1]).rstrip("/")
+
 INTL_PROVIDER = os.environ.get("INTL_PROVIDER", "stripe").lower()
 STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "")
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")

@@ -1,11 +1,17 @@
 """Payment providers. No Razorpay.
 
-India        -> UPI intent link + QR (money lands directly in your UPI ID;
-                you confirm it on the admin page, which posts the receipt in the order's messages).
+India        -> PhonePe Payment Gateway when PHONEPE_* is set: UPI / cards, confirmed automatically
+                (webhook + status check). Always also: UPI intent link + QR to your UPI ID, which
+                you confirm on the admin page (the backup when PhonePe isn't set up).
 International -> Stripe Checkout (confirmed by /webhook/stripe) or
                 PayPal Orders v2 (confirmed when we capture on return), chosen by INTL_PROVIDER.
 """
+import hashlib
+import hmac
 import logging
+import re
+import threading
+import time
 from decimal import Decimal
 from urllib.parse import quote, urlencode
 
@@ -128,3 +134,93 @@ def paypal_capture(paypal_order_id):
         raise PaymentError(f"PayPal order status is {data.get('status')}")
     capture = data["purchase_units"][0]["payments"]["captures"][0]
     return capture["id"], capture["amount"]["value"], capture["amount"]["currency_code"]
+
+
+# ------------------------------------------------------------------ PhonePe Payment Gateway (Standard Checkout v2)
+_pp_token = {"value": None, "refresh_at": 0}
+_pp_lock = threading.Lock()
+
+
+def phonepe_enabled():
+    return bool(config.PHONEPE_CLIENT_ID and config.PHONEPE_CLIENT_SECRET)
+
+
+def _phonepe_auth():
+    """'O-Bearer <token>', cached until half its lifetime has passed (as PhonePe's own SDK does)."""
+    with _pp_lock:
+        if _pp_token["value"] and time.time() < _pp_token["refresh_at"]:
+            return _pp_token["value"]
+        resp = requests.post(f"{config.PHONEPE_OAUTH_BASE}/v1/oauth/token", timeout=15,
+                             headers={"Accept": "application/json"},
+                             data={"client_id": config.PHONEPE_CLIENT_ID,
+                                   "client_secret": config.PHONEPE_CLIENT_SECRET,
+                                   "client_version": str(config.PHONEPE_CLIENT_VERSION),
+                                   "grant_type": "client_credentials"})
+        if not resp.ok:
+            raise PaymentError(f"PhonePe login failed: HTTP {resp.status_code} {resp.text[:200]}")
+        d = resp.json()
+        now = int(time.time())
+        issued, expires = int(d.get("issued_at") or now), int(d.get("expires_at") or now + 600)
+        _pp_token["value"] = f"{d.get('token_type') or 'O-Bearer'} {d['access_token']}"
+        _pp_token["refresh_at"] = issued + (expires - issued) // 2
+        return _pp_token["value"]
+
+
+def _phonepe_headers():
+    return {"Content-Type": "application/json", "Authorization": _phonepe_auth()}
+
+
+def phonepe_merchant_order_id(order):
+    """Unique per attempt (PhonePe needs a new id for each try); starts with our order code."""
+    return f"{order['order_code']}-{int(time.time())}"[:63]
+
+
+def order_code_from_merchant_id(merchant_order_id):
+    m = re.match(r"^([A-Za-z0-9]+)-\d+$", merchant_order_id or "")
+    return m.group(1) if m else None
+
+
+def phonepe_checkout_url(order, merchant_order_id, redirect_url):
+    """Create a PhonePe checkout and return the page to send the customer to."""
+    body = {
+        "merchantOrderId": merchant_order_id,
+        "amount": to_minor_units(order["total"]),          # paise
+        "expireAfter": 1200,                                # seconds
+        "metaInfo": {"udf1": order["order_code"]},
+        "paymentFlow": {"type": "PG_CHECKOUT",
+                        "message": f"{config.STORE_NAME} order {order['order_code']}",
+                        "merchantUrls": {"redirectUrl": redirect_url}},
+    }
+    resp = requests.post(f"{config.PHONEPE_API_BASE}/checkout/v2/pay", json=body, timeout=20,
+                         headers=_phonepe_headers())
+    if not resp.ok:
+        raise PaymentError(f"PhonePe pay failed: HTTP {resp.status_code} {resp.text[:300]}")
+    url = resp.json().get("redirectUrl")
+    if not url:
+        raise PaymentError("PhonePe returned no checkout page")
+    return url
+
+
+def phonepe_status(merchant_order_id):
+    """{'state': COMPLETED|FAILED|PENDING, 'amount': paise, 'txn': id, 'utr': ..., 'vpa': ...}"""
+    resp = requests.get(f"{config.PHONEPE_API_BASE}/checkout/v2/order/{quote(merchant_order_id, safe='')}/status",
+                        params={"details": "false"}, timeout=20, headers=_phonepe_headers())
+    if not resp.ok:
+        raise PaymentError(f"PhonePe status failed: HTTP {resp.status_code} {resp.text[:300]}")
+    d = resp.json()
+    done = [p for p in d.get("paymentDetails") or [] if p.get("state") == "COMPLETED"]
+    last = (done or d.get("paymentDetails") or [{}])[-1]
+    rail = last.get("rail") or {}
+    return {"state": d.get("state"), "amount": d.get("amount"), "txn": last.get("transactionId"),
+            "mode": last.get("paymentMode"), "utr": rail.get("utr"), "vpa": rail.get("vpa")}
+
+
+def phonepe_webhook_ok(authorization):
+    """PhonePe sends Authorization: SHA256(username:password) as hex."""
+    if not (config.PHONEPE_WEBHOOK_USER and config.PHONEPE_WEBHOOK_PASSWORD):
+        return False
+    want = hashlib.sha256(f"{config.PHONEPE_WEBHOOK_USER}:{config.PHONEPE_WEBHOOK_PASSWORD}".encode()).hexdigest()
+    got = (authorization or "").strip()
+    if got.lower().startswith("sha256 "):
+        got = got[7:].strip()
+    return hmac.compare_digest(got.lower(), want)

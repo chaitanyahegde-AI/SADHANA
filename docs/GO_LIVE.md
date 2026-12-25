@@ -48,6 +48,40 @@ Orders that are never paid stay in "Pending payment". You can **Cancel** them; s
 
 ---
 
+## Step 2b: PhonePe Payment Gateway (UPI confirmed automatically)
+
+With this on, the pay page shows a big **Pay now** button. The customer pays by any UPI app, card or
+net banking, and the order becomes **Paid** by itself with the receipt posted on their order page.
+The QR + Mark paid stays underneath as a backup.
+
+1. In the **PhonePe Business** app (or business.phonepe.com) open **Payment Gateway / Online payments**,
+   finish the KYC, and add your website address.
+2. Open **Developer settings** and copy the **Client ID**, **Client Secret** and **Client Version**.
+   Start with the **test (UAT)** keys.
+3. Open `.env` in Notepad and fill (never paste these anywhere else):
+   ```
+   PHONEPE_CLIENT_ID=...
+   PHONEPE_CLIENT_SECRET=...
+   PHONEPE_CLIENT_VERSION=1
+   PHONEPE_ENV=sandbox
+   ```
+4. Restart. Place a test order and press **Pay now**: PhonePe's test page opens. Pay, and you come back to a
+   "Payment received" page; Admin → Payments shows it under **Paid** with the customer's UPI ID and UTR.
+5. When the site is online (Step 5), add the webhook in the PhonePe dashboard:
+   URL `https://your-domain.in/webhook/phonepe`, choose a **username** and **password**, and put the same in `.env`:
+   ```
+   PHONEPE_WEBHOOK_USER=...
+   PHONEPE_WEBHOOK_PASSWORD=...
+   ```
+   The webhook confirms payments even if the customer closes the browser before coming back.
+6. Going live: switch to the **live** keys and set `PHONEPE_ENV=production`. PhonePe may ask you to finish their
+   test sign-off first.
+
+Safety: the website never trusts the browser or the webhook text for "paid". It always asks PhonePe's
+status service and checks the amount matches the order before marking it paid.
+
+---
+
 ## Step 3: Customer messages
 
 * Every order has its own conversation. The customer sees it on their order page
@@ -109,6 +143,7 @@ internet, not only on `localhost`.
 - [ ] Test order: the order page shows "Thank you..." and the payment options
 - [ ] Send a message from the order page → it appears in Admin → Messages → reply → the reply shows on the order page
 - [ ] Paid by UPI → Mark paid → "Payment received" appears on the order page
+- [ ] PhonePe (if used): Pay now → test payment → order turns Paid by itself; webhook added with live keys
 - [ ] Mark shipped → tracking link appears; Mark delivered → review form appears
 - [ ] Sample data removed, real products, prices and photos in place
 - [ ] Policy pages (`templates/legal/`) read and correct

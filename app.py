@@ -546,6 +546,9 @@ def order_success(token):
 @app.get("/pay/<token>")
 def pay_page(token):
     order = _order_or_404(token)
+    if order["order_status"] == "pending_payment" and _phonepe_attempt(order):
+        _phonepe_reconcile(order)                     # customer came back: maybe it is paid already
+        order = _order_or_404(token)
     upi = qr = None
     if order["order_status"] == "pending_payment" and order["currency"] == "INR" and config.UPI_VPA:
         upi = payments.upi_link(order)
@@ -554,6 +557,8 @@ def pay_page(token):
     return render_template(
         "pay.html", order=order, upi_link=upi, upi_qr=qr, upi_vpa=config.UPI_VPA,
         intl_provider=config.INTL_PROVIDER, card_enabled=bool(config.STRIPE_SECRET_KEY),
+        phonepe=payments.phonepe_enabled() and order["currency"] == "INR",
+        pending=request.args.get("status") == "pending",
         just_paid=request.args.get("status") == "success",
         cancelled=request.args.get("status") == "cancelled",
         error=request.args.get("error"),
@@ -616,6 +621,95 @@ def pay_start(token):
     cur.close()
     conn.close()
     return redirect(url, code=303)
+
+
+# ------------------------------------------------------------------ PhonePe (automatic UPI)
+def _phonepe_attempt(order):
+    """The PhonePe merchant order id of this order's latest attempt, if any."""
+    sid = order.get("provider_session_id") or ""
+    return sid if payments.order_code_from_merchant_id(sid) == order["order_code"] else None
+
+
+def _phonepe_reconcile(order, merchant_order_id=None):
+    """Ask PhonePe for the real state and mark the order paid if it is. Returns the state or None.
+    Never trusts the browser or the webhook body for the amount."""
+    mid = merchant_order_id or _phonepe_attempt(order)
+    if not mid or not payments.phonepe_enabled():
+        return None
+    try:
+        st = payments.phonepe_status(mid)
+    except payments.PaymentError:
+        log.exception("PhonePe status check failed for %s", order["order_code"])
+        return None
+    if st["state"] == "COMPLETED":
+        if st["amount"] != payments.to_minor_units(order["total"]) or order["currency"] != "INR":
+            log.error("PhonePe amount mismatch for %s: got %s paise", order["order_code"], st["amount"])
+            return "MISMATCH"
+        if order["order_status"] == "pending_payment":
+            conn = get_db()
+            cur = conn.cursor()
+            cur.execute("UPDATE orders SET customer_payment_ref=COALESCE(%s, customer_payment_ref), "
+                        "customer_upi_id=COALESCE(%s, customer_upi_id) WHERE order_id=%s",
+                        (st["utr"], (st["vpa"] or "").lower() or None, order["order_id"]))
+            conn.commit()
+            cur.close()
+            conn.close()
+            order_service.mark_paid(order["order_id"], "phonepe", st["txn"] or mid,
+                                    Decimal(st["amount"]) / 100, "INR")
+    return st["state"]
+
+
+@app.post("/pay/<token>/phonepe")
+def pay_phonepe(token):
+    order = _order_or_404(token)
+    if order["order_status"] != "pending_payment" or not payments.phonepe_enabled() or order["currency"] != "INR":
+        return redirect(url_for("pay_page", token=token))
+    if rate_limited(f"phonepe:{token}", 8, 600):
+        return redirect(url_for("pay_page", token=token, error="provider"))
+    if _phonepe_reconcile(order) == "COMPLETED":          # paid on an earlier try
+        return redirect(url_for("pay_page", token=token, status="success"))
+    mid = payments.phonepe_merchant_order_id(order)
+    try:
+        url = payments.phonepe_checkout_url(order, mid, url_for("phonepe_return", token=token, _external=True))
+    except payments.PaymentError:
+        log.exception("could not start PhonePe for %s", order["order_code"])
+        return redirect(url_for("pay_page", token=token, error="provider"))
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("UPDATE orders SET provider_session_id=%s WHERE order_id=%s", (mid, order["order_id"]))
+    conn.commit()
+    cur.close()
+    conn.close()
+    return redirect(url, code=303)
+
+
+@app.get("/pay/<token>/phonepe/return")
+def phonepe_return(token):
+    order = _order_or_404(token)
+    if order["order_status"] != "pending_payment":
+        return redirect(url_for("pay_page", token=token, status="success"))
+    state = _phonepe_reconcile(order)
+    if state == "COMPLETED":
+        return redirect(url_for("pay_page", token=token, status="success"))
+    if state == "PENDING":
+        return redirect(url_for("pay_page", token=token, status="pending"))
+    return redirect(url_for("pay_page", token=token, error="phonepe_failed"))
+
+
+@app.post("/webhook/phonepe")
+def phonepe_webhook():
+    if not payments.phonepe_webhook_ok(request.headers.get("Authorization")):
+        return "unauthorized", 401
+    data = request.get_json(silent=True) or {}
+    p = data.get("payload") or {}
+    mid = p.get("merchantOrderId") or p.get("originalMerchantOrderId") or ""
+    code = payments.order_code_from_merchant_id(mid)
+    order = order_service.load_order_by_code(code) if code else None
+    if not order:
+        log.warning("PhonePe webhook for unknown order %r (%s)", mid, data.get("event") or data.get("type"))
+        return jsonify(received=True)
+    _phonepe_reconcile(order, mid)                    # the status API decides, not the webhook body
+    return jsonify(received=True)
 
 
 @app.get("/pay/<token>/paypal/return")

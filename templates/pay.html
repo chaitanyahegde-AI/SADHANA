@@ -5,10 +5,13 @@
   <div class="checkout-steps"><span><span class="n">1</span>Cart</span><i class="bi bi-chevron-right" aria-hidden="true"></i><span><span class="n">2</span>Address</span><i class="bi bi-chevron-right" aria-hidden="true"></i><span class="on" aria-current="step"><span class="n">3</span>Payment</span></div>
   <h1 style="font-size:clamp(1.8rem,3vw,2.4rem)">Pay for order <span class="grad-text">{{ order.order_code }}</span></h1>
   {% if just_paid %}<div class="alert alert-success" role="status"><i class="bi bi-check-circle" aria-hidden="true"></i>Thank you. We are confirming your payment. You will see the update on your order page shortly.</div>{% endif %}
+  {% if pending and order.order_status == 'pending_payment' %}<div class="alert alert-info" role="status"><i class="bi bi-hourglass-split" aria-hidden="true"></i>Your bank is still confirming the payment. This page checks again by itself. Please don't pay twice.</div>
+  <meta http-equiv="refresh" content="10;url={{ url_for('pay_page', token=order.pay_token, status='pending') }}">{% endif %}
   {% if cancelled %}<div class="alert alert-warn" role="status"><i class="bi bi-info-circle" aria-hidden="true"></i>Payment was cancelled. You can try again below.</div>{% endif %}
   {% if error == 'utr_saved' %}<div class="alert alert-success" role="status">Thanks. We will match your UPI reference and confirm shortly.</div>
   {% elif error == 'upi_invalid' %}<div class="alert alert-error" role="alert">That UPI ID does not look right. It looks like name@bank, for example ravi@okaxis.</div>
   {% elif error == 'utr_invalid' %}<div class="alert alert-error" role="alert">That reference does not look right. It is usually 12 digits.</div>
+  {% elif error == 'phonepe_failed' %}<div class="alert alert-error" role="alert">The payment did not go through and no money was taken. Please try again, or pay to our UPI ID below.</div>
   {% elif error == 'provider' %}<div class="alert alert-error" role="alert">The payment provider could not be reached. Please try again or pay by UPI.</div>{% endif %}
 
   <div class="card card-pad" style="margin:24px 0">
@@ -19,8 +22,18 @@
   {% if order.order_status != 'pending_payment' %}
     <div class="card card-pad center"><div class="success-mark"><i class="bi bi-check-lg" aria-hidden="true"></i></div><h2 style="font-size:1.4rem">Payment received</h2><p class="muted">Nothing more to pay.</p><a class="btn btn-primary" href="{{ url_for('track', token=order.pay_token) }}">Track your order</a></div>
   {% else %}
+    {% if phonepe %}
+    <section class="card card-pad pp-card" aria-labelledby="h-pp">
+      <h2 id="h-pp" style="font-size:1.25rem"><i class="bi bi-lightning-charge" aria-hidden="true"></i> Pay now</h2>
+      <p class="muted">UPI (Google Pay, PhonePe, Paytm, any app), cards or net banking. Your order is confirmed the moment you pay. No reference to type.</p>
+      <form method="post" action="{{ url_for('pay_phonepe', token=order.pay_token) }}">{{ ui.csrf() }}
+        <button class="btn btn-primary btn-lg btn-block" type="submit">Pay {{ order.total_fmt }} <i class="bi bi-arrow-right" aria-hidden="true"></i></button></form>
+      <p class="small muted" style="margin:10px 0 0"><i class="bi bi-shield-lock" aria-hidden="true"></i> Secure payment by PhonePe Payment Gateway.</p>
+    </section>
+    {% endif %}
     {% if upi_link %}
-    <section class="card card-pad" aria-labelledby="h-upi">
+    {% if phonepe %}<details class="card card-pad pp-backup" style="margin-top:16px"><summary class="strong">Or pay to our UPI ID by QR (confirmed by hand, slower)</summary>{% endif %}
+    <section class="{{ '' if phonepe else 'card card-pad' }}" aria-labelledby="h-upi"{% if phonepe %} style="margin-top:16px"{% endif %}>
       <h2 id="h-upi" style="font-size:1.25rem"><i class="bi bi-phone" aria-hidden="true"></i> Pay with UPI</h2>
       <div class="grid grid-2" style="align-items:center">
         <div class="qr" aria-label="UPI QR code">{{ upi_qr }}</div>
@@ -39,7 +52,8 @@
         <button class="btn btn-outline" type="submit" style="margin-top:12px">I have paid</button>
       </form>
     </section>
-    {% elif order.currency == 'INR' and not card_enabled %}
+    {% if phonepe %}</details>{% endif %}
+    {% elif order.currency == 'INR' and not card_enabled and not phonepe %}
     <div class="alert alert-info">UPI payments are being set up. We will message you on your order page with how to pay.</div>
     {% endif %}
     {% if order.currency != 'INR' or card_enabled %}

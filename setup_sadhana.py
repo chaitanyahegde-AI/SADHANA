@@ -276,6 +276,10 @@ def start_server(phone=False):
     say("  Customer messages:         Admin page > Messages")
     if not config.UPI_VPA:
         say("  UPI: set UPI_VPA in .env to show the UPI pay button / QR.")
+    if config.PHONEPE_CLIENT_ID and config.PHONEPE_CLIENT_SECRET:
+        say(f"  PhonePe gateway:           ON ({config.PHONEPE_ENV}) - UPI payments confirm themselves")
+    else:
+        say("  PhonePe gateway:           off (fill PHONEPE_* in .env for automatic UPI confirmation)")
     if phone:
         ip = lan_ip()
         say("")

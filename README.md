@@ -8,7 +8,8 @@ the website, with no WhatsApp or other app needed:
 2. The customer lands on their **private order page** (`/track/<token>`): payment options, live
    status and a **message box** to talk to the shop. Every step posts an automatic update there
    (order placed, payment received, shipped with tracking, delivered).
-3. India pays by **UPI** (the owner confirms in Admin > Orders); international customers pay by
+3. India pays by **PhonePe Payment Gateway** (UPI confirmed automatically, when `PHONEPE_*` is set) or by
+   **UPI QR** to your UPI ID (the owner confirms in Admin > Payments); international customers pay by
    **Stripe** (webhook) or **PayPal**. No cash on delivery.
 4. The owner reads and answers messages in **Admin > Messages** (unread count in the side menu).
    **Admin > Payments** splits orders into Unpaid (with the customer's UPI ID and UTR), Paid and Not seen
@@ -27,7 +28,7 @@ No Razorpay anywhere.
 | `notify.py` | Phone/browser notifications (Web Push) and optional email when the shop posts an update |
 | `orders.py` | Create order, idempotent `mark_paid` / `mark_shipped` / `mark_delivered` / `cancel`, automatic order updates |
 | `pricing.py` | The only place totals are computed: currency, shipping, GST |
-| `payments.py` | UPI link + QR, Stripe Checkout, PayPal Orders |
+| `payments.py` | PhonePe Payment Gateway, UPI link + QR, Stripe Checkout, PayPal Orders |
 | `schema.sql` | Full MySQL schema (fresh install) |
 | `migrate.py` | Creates or upgrades the `sadhana_store` database in place (adds columns/tables, never drops) |
 | `update_rates.py` | Daily exchange-rate refresh |

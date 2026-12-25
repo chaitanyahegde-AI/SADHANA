@@ -37,6 +37,7 @@ import migrate  # noqa: E402
 class FakeAPI(BaseHTTPRequestHandler):
     requests = []          # every JSON body received
     paypal_amount = {}
+    phonepe = {"state": "COMPLETED", "amount": None, "token_calls": 0, "pays": []}
 
     def log_message(self, *a):
         pass
@@ -64,6 +65,35 @@ class FakeAPI(BaseHTTPRequestHandler):
             return self._json(201, {"id": "PPORDER1", "status": "COMPLETED", "purchase_units": [
                 {"payments": {"captures": [{"id": "CAPTURE1", "amount": amt}]}}]})
 
+        if self.path == "/v1/oauth/token":                         # PhonePe auth (form-encoded)
+            from urllib.parse import parse_qs
+            form = {k: v[0] for k, v in parse_qs(raw.decode()).items()}
+            if form.get("grant_type") != "client_credentials" or form.get("client_secret") != "pp-secret":
+                return self._json(401, {"message": "bad credentials"})
+            FakeAPI.phonepe["token_calls"] += 1
+            now = int(time.time())
+            return self._json(200, {"access_token": "pp-access", "token_type": "O-Bearer",
+                                    "issued_at": now, "expires_at": now + 3600})
+        if self.path == "/checkout/v2/pay":                        # PhonePe create payment
+            if self.headers.get("Authorization") != "O-Bearer pp-access":
+                return self._json(401, {"message": "no token"})
+            body = json.loads(raw)
+            FakeAPI.phonepe["pays"].append(body)
+            return self._json(200, {"orderId": "OMO1", "state": "PENDING", "expireAt": 0,
+                                    "redirectUrl": "https://mercury.phonepe.test/checkout?o=" + body["merchantOrderId"]})
+        return self._json(404, {"error": "unknown path"})
+
+    def do_GET(self):
+        if self.path.startswith("/checkout/v2/order/") and "/status" in self.path:   # PhonePe order status
+            if self.headers.get("Authorization") != "O-Bearer pp-access":
+                return self._json(401, {"message": "no token"})
+            mid = self.path.split("/checkout/v2/order/")[1].split("/status")[0]
+            pp = FakeAPI.phonepe
+            return self._json(200, {"orderId": "OMO1", "merchantOrderId": mid, "state": pp["state"],
+                                    "amount": pp["amount"], "expireAt": 0, "paymentDetails": [
+                                        {"transactionId": "OM-TXN-9", "paymentMode": "UPI_INTENT", "state": pp["state"],
+                                         "amount": pp["amount"], "timestamp": 0,
+                                         "rail": {"type": "UPI", "utr": "623456789012", "vpa": "Meena@YBL"}}]})
         return self._json(404, {"error": "unknown path"})
 
 
@@ -723,3 +753,105 @@ def test_push_off_without_keys(app_client, monkeypatch):
         s["csrf"] = "csrf-ok"
     res = app_client.post(f"/api/track/{token}/push", json={"subscription": {}}, headers=H)
     assert res.status_code == 400 and "not set up" in res.get_json()["message"]
+
+
+@pytest.fixture()
+def phonepe_on(app_client, fake_api, monkeypatch):
+    import payments
+    monkeypatch.setattr(config, "PHONEPE_CLIENT_ID", "pp-client")
+    monkeypatch.setattr(config, "PHONEPE_CLIENT_SECRET", "pp-secret")
+    monkeypatch.setattr(config, "PHONEPE_API_BASE", fake_api)
+    monkeypatch.setattr(config, "PHONEPE_OAUTH_BASE", fake_api)
+    monkeypatch.setattr(config, "PHONEPE_WEBHOOK_USER", "hookuser")
+    monkeypatch.setattr(config, "PHONEPE_WEBHOOK_PASSWORD", "hookpass")
+    payments._pp_token.update(value=None, refresh_at=0)
+    FakeAPI.phonepe.update(state="COMPLETED", amount=None, token_calls=0, pays=[])
+    with app_client.session_transaction() as s:
+        s["csrf"] = "csrf-ok"
+    return app_client
+
+
+def _pp_order(client):
+    _, data = place(client)
+    order = db_one("SELECT * FROM orders WHERE order_code=%s", (data["order_id"],))
+    FakeAPI.phonepe["amount"] = int(order["total"] * 100)
+    return order
+
+
+def test_phonepe_pays_and_confirms_automatically(phonepe_on):
+    c = phonepe_on
+    order = _pp_order(c)
+    token, oid = order["pay_token"], order["order_id"]
+    html = c.get(f"/pay/{token}").get_data(as_text=True)
+    assert "Pay now" in html and "PhonePe Payment Gateway" in html and "Or pay to our UPI ID" in html  # QR kept as backup
+    assert c.post(f"/pay/{token}/phonepe", data={}).status_code == 400                       # CSRF
+    res = c.post(f"/pay/{token}/phonepe", data={"csrf": "csrf-ok"})
+    assert res.status_code == 303 and res.headers["Location"].startswith("https://mercury.phonepe.test/checkout")
+    body = FakeAPI.phonepe["pays"][-1]
+    assert body["amount"] == int(order["total"] * 100) and body["paymentFlow"]["type"] == "PG_CHECKOUT"
+    assert body["merchantOrderId"].startswith(order["order_code"] + "-")
+    assert body["paymentFlow"]["merchantUrls"]["redirectUrl"].endswith(f"/pay/{token}/phonepe/return")
+    assert db_one("SELECT provider_session_id s FROM orders WHERE order_id=%s", (oid,))["s"] == body["merchantOrderId"]
+
+    res = c.get(f"/pay/{token}/phonepe/return")                         # customer comes back from PhonePe
+    assert "status=success" in res.headers["Location"]
+    row = db_one("SELECT * FROM orders WHERE order_id=%s", (oid,))
+    assert row["order_status"] == "paid" and row["payment_method"] == "phonepe" and row["payment_ref"] == "OM-TXN-9"
+    assert row["customer_payment_ref"] == "623456789012" and row["customer_upi_id"] == "meena@ybl"
+    assert len(auto_with(oid, "received by UPI (PhonePe)")) == 1
+    c.get(f"/pay/{token}/phonepe/return")                               # reload: no second receipt
+    assert len(auto_with(oid, "received")) == 1
+    assert FakeAPI.phonepe["token_calls"] == 1                         # token is cached
+
+
+def test_phonepe_pending_failed_and_wrong_amount(phonepe_on):
+    c = phonepe_on
+    order = _pp_order(c)
+    token, oid = order["pay_token"], order["order_id"]
+    c.post(f"/pay/{token}/phonepe", data={"csrf": "csrf-ok"})
+    FakeAPI.phonepe["state"] = "PENDING"
+    assert "status=pending" in c.get(f"/pay/{token}/phonepe/return").headers["Location"]
+    html = c.get(f"/pay/{token}?status=pending").get_data(as_text=True)
+    assert "still confirming" in html and 'http-equiv="refresh"' in html
+    FakeAPI.phonepe["state"] = "FAILED"
+    assert "phonepe_failed" in c.get(f"/pay/{token}/phonepe/return").headers["Location"]
+    FakeAPI.phonepe.update(state="COMPLETED", amount=100)              # 1 rupee instead of the total
+    c.get(f"/pay/{token}/phonepe/return")
+    assert db_one("SELECT order_status s FROM orders WHERE order_id=%s", (oid,))["s"] == "pending_payment"
+    FakeAPI.phonepe["amount"] = int(order["total"] * 100)              # the pay page itself re-checks
+    c.get(f"/pay/{token}")
+    assert db_one("SELECT order_status s FROM orders WHERE order_id=%s", (oid,))["s"] == "paid"
+
+
+def test_phonepe_webhook(phonepe_on):
+    import hashlib
+    c = phonepe_on
+    order = _pp_order(c)
+    token, oid = order["pay_token"], order["order_id"]
+    c.post(f"/pay/{token}/phonepe", data={"csrf": "csrf-ok"})
+    mid = db_one("SELECT provider_session_id s FROM orders WHERE order_id=%s", (oid,))["s"]
+    hook = {"event": "checkout.order.completed", "payload": {"merchantOrderId": mid, "state": "COMPLETED",
+                                                              "amount": 1}}
+    assert c.post("/webhook/phonepe", json=hook).status_code == 401
+    assert c.post("/webhook/phonepe", json=hook, headers={"Authorization": "wrong"}).status_code == 401
+    good = {"Authorization": hashlib.sha256(b"hookuser:hookpass").hexdigest()}
+    FakeAPI.phonepe["state"] = "PENDING"                               # body says COMPLETED, PhonePe says not yet
+    assert c.post("/webhook/phonepe", json=hook, headers=good).status_code == 200
+    assert db_one("SELECT order_status s FROM orders WHERE order_id=%s", (oid,))["s"] == "pending_payment"
+    FakeAPI.phonepe["state"] = "COMPLETED"
+    assert c.post("/webhook/phonepe", json=hook, headers=good).status_code == 200
+    assert db_one("SELECT order_status s FROM orders WHERE order_id=%s", (oid,))["s"] == "paid"
+    assert c.post("/webhook/phonepe", json=hook, headers=good).status_code == 200      # retry: still one receipt
+    assert len(auto_with(oid, "received")) == 1
+    unknown = {"event": "checkout.order.completed", "payload": {"merchantOrderId": "NOPE-1"}}
+    assert c.post("/webhook/phonepe", json=unknown, headers=good).status_code == 200
+
+
+def test_phonepe_off_keeps_qr_flow(app_client):
+    _, data = place(app_client)
+    html = app_client.get(data["pay_url"].replace("http://localhost:5000", "")).get_data(as_text=True)
+    assert "Open UPI app" in html and "PhonePe Payment Gateway" not in html
+    token = data["pay_url"].rsplit("/", 1)[1]
+    with app_client.session_transaction() as s:
+        s["csrf"] = "csrf-ok"
+    assert "phonepe" not in app_client.post(f"/pay/{token}/phonepe", data={"csrf": "csrf-ok"}).headers["Location"]

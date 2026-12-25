@@ -817,3 +817,5 @@ body.has-app-banner{padding-bottom:84px}
 .chat-customer.chat-auto .chat-bubble a{color:var(--primary)}
 .pay-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .pay-actions .inline{flex-basis:100%}
+.pp-card{border:2px solid var(--primary)}
+.pp-backup summary{cursor:pointer;color:var(--ink-2)}
