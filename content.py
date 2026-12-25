@@ -10,11 +10,11 @@ HERO = {
     "title_gradient": "forest makes it",
     "title_after": "",
     "text": "Small-batch wild and hill honey, strained by hand and never heated. "
-            "Bottled in Karnataka and delivered to your door, with order updates on WhatsApp.",
+            "Bottled in Karnataka and delivered to your door, with every order update on your order page.",
     "chips": [
         # icon (Bootstrap Icons name), bold line, muted line
         ("bi-droplet-half", "Never heated", "Raw and cloth-strained"),
-        ("bi-whatsapp", "Updates on WhatsApp", "Order to doorstep"),
+        ("bi-chat-dots", "Message us on the site", "Order to doorstep"),
         ("bi-truck", "Free delivery", "On orders above ₹1,499"),
     ],
 }
@@ -29,7 +29,7 @@ STATS = [
 
 HOW_IT_WORKS = [
     ("bi-bag-check", "Choose your honey", "Pick a size or a combo pack and add it to your cart."),
-    ("bi-whatsapp", "Confirm on WhatsApp", "Place your order and get the confirmation and payment link on WhatsApp."),
+    ("bi-credit-card", "Pay securely", "Place your order and pay by UPI, card or PayPal. Updates appear on your order page."),
     ("bi-box-seam", "Delivered fresh", "We pack it the same or next day and send you the tracking link."),
 ]
 

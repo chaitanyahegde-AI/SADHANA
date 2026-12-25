@@ -11,7 +11,7 @@
   <tbody>{% for o in orders %}
   <tr><td><span class="strong">{{ o.order_code }}</span><br><span class="small muted">{{ o.created_at|dt('%d %b %Y, %H:%M') }}</span>{% if o.delivery_option == 'express' %}<br><span class="badge b-blue">Express</span>{% endif %}</td>
     <td><span class="strong">{{ o.customer_name or o.account_name }}</span><br><span class="small">{{ o.phone_e164 or o.legacy_phone or '' }}</span><br><span class="small muted">{{ o.shipping_address or o.legacy_address or '' }}</span></td>
-    <td class="small">{{ o['items'] }}{% if o.last_wa %}<br><span class="muted"><i class="bi bi-whatsapp" aria-hidden="true"></i> {{ o.last_wa }}</span>{% endif %}</td>
+    <td class="small">{{ o['items'] }}<br><a class="small" href="{{ url_for('admin_messages', order=o.order_id) }}"><i class="bi bi-chat-dots" aria-hidden="true"></i> Messages{% if o.unread_msgs %} ({{ o.unread_msgs }} new){% endif %}</a></td>
     <td class="num strong">{{ o.total|money(o.currency) }}{% if o.payment_method %}<br><span class="small muted">{{ o.payment_method|upper }}</span>{% endif %}</td>
     <td>{{ ui.status_badge(o.order_status) }}{% if o.customer_payment_ref and o.order_status == 'pending_payment' %}<br><span class="small">UTR {{ o.customer_payment_ref }}</span>{% endif %}</td>
     <td>{% include "admin/_order_actions.html" %}</td></tr>

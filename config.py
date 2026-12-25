@@ -32,20 +32,6 @@ DB_USER = os.environ.get("DB_USER", "root")
 DB_PASSWORD = os.environ.get("DB_PASSWORD", "")
 DB_NAME = os.environ.get("DB_NAME", "sadhana_store")
 
-# ---------------------------------------------------------------- WhatsApp Cloud API
-WA_TOKEN = os.environ.get("WA_TOKEN", "")
-WA_PHONE_ID = os.environ.get("WA_PHONE_ID", "")
-OWNER_NUMBER = os.environ.get("OWNER_NUMBER", "")          # E.164, e.g. +919876543210
-WA_VERIFY_TOKEN = os.environ.get("WA_VERIFY_TOKEN", "")    # any random string you choose
-WA_APP_SECRET = os.environ.get("WA_APP_SECRET", "")        # Meta app secret, for webhook signatures
-WA_API_VERSION = os.environ.get("WA_API_VERSION", "v21.0")
-WA_GRAPH_URL = os.environ.get("WA_GRAPH_URL", "https://graph.facebook.com").rstrip("/")
-WA_DEFAULT_LANG = os.environ.get("WA_DEFAULT_LANG", "en")
-# Languages you have approved translations for (Phase 3). Others fall back to default.
-WA_TEMPLATE_LANGS = [x.strip() for x in os.environ.get("WA_TEMPLATE_LANGS", "en").split(",") if x.strip()]
-# With no token configured, messages are logged instead of sent (handy for local dev).
-WA_DRY_RUN = _bool("WA_DRY_RUN", default=not (WA_TOKEN and WA_PHONE_ID))
-
 # ---------------------------------------------------------------- Payments
 # India: UPI. Money goes straight to this UPI ID; you confirm it in the admin page.
 UPI_VPA = os.environ.get("UPI_VPA", "")                      # e.g. sadhanahoney@okhdfcbank
@@ -73,6 +59,6 @@ INTL_FALLBACK_CURRENCY = "USD"
 # Set to 0 to accept orders only from India.
 INTERNATIONAL_ENABLED = _bool("INTERNATIONAL_ENABLED", True)
 
-# Abuse protection for POST /checkout (each order costs a WhatsApp message).
+# Abuse protection for POST /checkout.
 CHECKOUT_RATE_LIMIT = int(os.environ.get("CHECKOUT_RATE_LIMIT", "5"))       # orders ...
 CHECKOUT_RATE_WINDOW = int(os.environ.get("CHECKOUT_RATE_WINDOW", "600"))   # ... per N seconds per IP

@@ -1,18 +1,14 @@
-"""Demo catalogue + demo activity for a FRESH, EMPTY database, so every page has
-something to show (product grid, reviews, admin charts).
+"""Starter catalogue for a FRESH, EMPTY database: categories and products, so the
+shop has something to show. Edit names, prices and photos in Admin > Products.
 
 Called automatically by setup_sadhana.py only when the products table is empty.
-Your real database (with products already in it) is never touched.
+No fake customers, orders or reviews are created.
 
-Before launch, remove the demo customers, reviews and orders (products stay;
-edit their names, prices and photos as you like):
+Older versions also added demo customers (@example.com), orders and reviews.
+Remove them with the button on the admin dashboard, or:
 
     python setup_sadhana.py --remove-demo
-
-All demo customers use @example.com addresses, which is how they are found.
 """
-import random
-import secrets
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -67,30 +63,10 @@ DESCRIPTIONS = {
     "combo-packs": "A thoughtful bundle of our everyday favourites, packed carefully so it reaches you in perfect condition. Lovely as a gift, or to stock the family kitchen.",
 }
 
-CUSTOMERS = ["Asha Rao", "Vikram Hegde", "Meera Nair", "Rahul Shetty", "Divya Kulkarni", "Arjun Bhat",
-             "Kavya Gowda", "Sanjay Iyer", "Priya Menon", "Nikhil Joshi", "Lakshmi Prasad", "Rohan Das"]
-CITIES = [("Bengaluru", "Karnataka", "560038"), ("Mysuru", "Karnataka", "570009"), ("Mangaluru", "Karnataka", "575003"),
-          ("Pune", "Maharashtra", "411004"), ("Chennai", "Tamil Nadu", "600020"), ("Hyderabad", "Telangana", "500034"),
-          ("Kochi", "Kerala", "682016"), ("Mumbai", "Maharashtra", "400050")]
-REVIEWS = [
-    (5, "Thick and fragrant, nothing like the supermarket bottles. My parents finished the first one in two weeks."),
-    (5, "You can taste the forest in it. It crystallised in winter, which they told me is a good sign."),
-    (4, "Very good honey. Delivery took four days to Pune but the bottle was packed well."),
-    (5, "We use it in lemon water every morning. Ordering the 1 litre from now on."),
-    (4, "Lovely taste. Would like a glass bottle option."),
-    (5, "Kokum syrup tastes exactly like the one my grandmother made in Sirsi."),
-    (5, "Gifted the family pack to my in-laws. Everyone asked where it was from."),
-    (4, "Good quality and honest pricing. The WhatsApp updates were helpful."),
-    (5, "Light and floral, perfect with tea. Kids like it more than the wild one."),
-    (3, "Good honey, but the bottle cap was slightly loose on arrival. Support replaced it quickly."),
-]
-
-
 def seed(conn=None):
     own = conn is None
     conn = conn or get_db()
     cur = conn.cursor()
-    rnd = random.Random(42)
     now = datetime.now().replace(microsecond=0)
 
     cat_ids = {}
@@ -120,70 +96,6 @@ def seed(conn=None):
         for i, g in enumerate(gallery):
             cur.execute("INSERT INTO product_images (product_id, image, sort_order) VALUES (%s,%s,%s)", (pid, g, i))
 
-    cust_ids = []
-    for i, name in enumerate(CUSTOMERS):
-        email = name.lower().replace(" ", ".") + DEMO_EMAIL_DOMAIN
-        phone = f"+9198450{10000 + i * 137:05d}"
-        city, state, pin = CITIES[i % len(CITIES)]
-        cur.execute("INSERT INTO customers (name, email, phone, phone_e164, address, country, wa_opt_in, created_at) "
-                    "VALUES (%s,%s,%s,%s,%s,'IN',1,%s)",
-                    (name, email, phone.lstrip("+"), phone, f"{12 + i} Main Road, {city}, {state} {pin}, India",
-                     now - timedelta(days=rnd.randint(20, 200))))
-        cust_ids.append((cur.lastrowid, name, phone, city, state, pin))
-
-    # Reviews: spread over the products that have photos first.
-    for i, (rating, text) in enumerate(REVIEWS * 2):
-        pid = prod_ids[[0, 2, 3, 4, 6, 0, 2, 6, 3, 4][i % 10]][0]
-        cid = cust_ids[i % len(cust_ids)][0]
-        cur.execute("INSERT INTO reviews (customer_id, product_id, rating, comment, review_date) VALUES (%s,%s,%s,%s,%s)",
-                    (cid, pid, rating if i < 10 else max(4, rating), text, now - timedelta(days=rnd.randint(1, 90))))
-
-    # Orders over the last 45 days for the admin charts.
-    statuses = ["delivered"] * 9 + ["shipped"] * 3 + ["paid"] * 3 + ["pending_payment"] * 3 + ["cancelled"]
-    for n in range(36):
-        cid, name, phone, city, state, pin = rnd.choice(cust_ids)
-        created = now - timedelta(days=rnd.randint(0, 44), hours=rnd.randint(0, 20), minutes=rnd.randint(0, 59))
-        status = rnd.choice(statuses) if created < now - timedelta(days=6) else rnd.choice(
-            ["paid", "pending_payment", "shipped"])
-        lines = rnd.sample(prod_ids[:9], rnd.choice([1, 1, 2, 2, 3]))
-        qtys = [rnd.choice([1, 1, 1, 2]) for _ in lines]
-        subtotal = sum(p * q for (_, p, _), q in zip(lines, qtys))
-        express = rnd.random() < 0.2
-        shipping = Decimal("250") if express else (Decimal("0") if subtotal >= 1499 else Decimal("150"))
-        tax = (subtotal * Decimal("0.05")).quantize(Decimal("0.01"))
-        total = subtotal + shipping + tax
-        method = rnd.choice(["upi", "upi", "upi", "stripe"]) if status not in ("pending_payment", "cancelled") else None
-        paid_at = created + timedelta(minutes=rnd.randint(5, 300)) if method else None
-        shipped_at = created + timedelta(days=1, hours=3) if status in ("shipped", "delivered") else None
-        delivered_at = created + timedelta(days=rnd.randint(3, 5)) if status == "delivered" else None
-        cur.execute(
-            "INSERT INTO orders (customer_id, order_status, pay_token, customer_name, phone_e164, shipping_address, "
-            "country, currency, subtotal, shipping_fee, tax, total, delivery_option, payment_method, wa_consent, "
-            "courier, tracking_url, created_at, paid_at, shipped_at, delivered_at) "
-            "VALUES (%s,%s,%s,%s,%s,%s,'IN','INR',%s,%s,%s,%s,%s,%s,1,%s,%s,%s,%s,%s,%s)",
-            (cid, status, secrets.token_urlsafe(24), name, phone, f"{rnd.randint(2, 90)} Cross Road, {city}, {state} {pin}, India",
-             subtotal, shipping, tax, total, "express" if express else "standard", method,
-             "Delhivery" if shipped_at else None,
-             "https://www.delhivery.com/" if shipped_at else None, created, paid_at, shipped_at, delivered_at))
-        oid = cur.lastrowid
-        cur.execute("UPDATE orders SET order_code=CONCAT('SAD', 1000 + order_id) WHERE order_id=%s", (oid,))
-        for (pid, price, pname), q in zip(lines, qtys):
-            cur.execute("INSERT INTO order_items (order_id, product_id, product_name, quantity, price_per_unit) "
-                        "VALUES (%s,%s,%s,%s,%s)", (oid, pid, pname, q, price))
-        events = [("pending_payment", "Order placed", created)]
-        if paid_at:
-            events.append(("paid", "Payment received", paid_at))
-            cur.execute("INSERT INTO payments (order_id, payment_method, payment_status, amount, currency, created_at) "
-                        "VALUES (%s,%s,'Completed',%s,'INR',%s)", (oid, method, total, paid_at))
-        if status == "cancelled":
-            events.append(("cancelled", "Cancelled: payment not received", created + timedelta(days=2)))
-        if shipped_at:
-            events.append(("shipped", "Shipped with Delhivery", shipped_at))
-        if delivered_at:
-            events.append(("delivered", "Delivered", delivered_at))
-        cur.executemany("INSERT INTO order_events (order_id, status, note, created_at) VALUES (%s,%s,%s,%s)",
-                        [(oid, s, note, t) for s, note, t in events])
-
     conn.commit()
     cur.close()
     if own:
@@ -191,25 +103,56 @@ def seed(conn=None):
     return len(PRODUCTS)
 
 
-def remove_demo():
-    conn = get_db()
-    cur = conn.cursor()
+def _demo_ids(cur):
     cur.execute("SELECT customer_id FROM customers WHERE email LIKE %s", ("%" + DEMO_EMAIL_DOMAIN,))
     ids = [r[0] for r in cur.fetchall()]
-    if not ids:
-        return 0
-    marks = ",".join(["%s"] * len(ids))
-    cur.execute(f"SELECT order_id FROM orders WHERE customer_id IN ({marks})", ids)
-    oids = [r[0] for r in cur.fetchall()]
-    if oids:
-        om = ",".join(["%s"] * len(oids))
-        for table in ("order_items", "payments", "order_events", "whatsapp_messages"):
-            cur.execute(f"DELETE FROM {table} WHERE order_id IN ({om})", oids)
-        cur.execute(f"DELETE FROM orders WHERE order_id IN ({om})", oids)
-    for table in ("reviews", "wishlist", "addresses", "whatsapp_consents"):
-        cur.execute(f"DELETE FROM {table} WHERE customer_id IN ({marks})", ids)
-    cur.execute(f"DELETE FROM customers WHERE customer_id IN ({marks})", ids)
-    conn.commit()
-    cur.close()
-    conn.close()
-    return len(ids)
+    oids = []
+    if ids:
+        cur.execute(f"SELECT order_id FROM orders WHERE customer_id IN ({','.join(['%s'] * len(ids))})", ids)
+        oids = [r[0] for r in cur.fetchall()]
+    return ids, oids
+
+
+def demo_counts():
+    """{'customers', 'orders', 'reviews'} still left from the old demo data, or None if there is none."""
+    conn = get_db()
+    cur = conn.cursor()
+    try:
+        ids, oids = _demo_ids(cur)
+        if not ids:
+            return None
+        cur.execute(f"SELECT COUNT(*) FROM reviews WHERE customer_id IN ({','.join(['%s'] * len(ids))})", ids)
+        return {"customers": len(ids), "orders": len(oids), "reviews": cur.fetchone()[0]}
+    finally:
+        cur.close()
+        conn.close()
+
+
+def _delete(cur, table, column, values):
+    try:
+        cur.execute(f"DELETE FROM {table} WHERE {column} IN ({','.join(['%s'] * len(values))})", values)
+    except Exception:  # table from an older version that this database never had
+        pass
+
+
+def remove_demo():
+    """Delete the old demo customers (@example.com) with their orders, reviews and messages. Products stay."""
+    conn = get_db()
+    cur = conn.cursor()
+    try:
+        ids, oids = _demo_ids(cur)
+        if not ids:
+            return 0
+        if oids:
+            for table in ("order_items", "payments", "order_events", "messages", "whatsapp_messages"):
+                _delete(cur, table, "order_id", oids)
+            _delete(cur, "reviews", "order_id", oids)
+            _delete(cur, "orders", "order_id", oids)
+        for table in ("reviews", "wishlist", "addresses", "whatsapp_consents"):
+            _delete(cur, table, "customer_id", ids)
+        _delete(cur, "customers", "customer_id", ids)
+        conn.commit()
+        return len(ids)
+    finally:
+        cur.close()
+        conn.close()

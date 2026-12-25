@@ -4,7 +4,7 @@
 <div class="container narrow section">
   <div class="checkout-steps"><span><span class="n">1</span>Cart</span><i class="bi bi-chevron-right" aria-hidden="true"></i><span><span class="n">2</span>Address</span><i class="bi bi-chevron-right" aria-hidden="true"></i><span class="on" aria-current="step"><span class="n">3</span>Payment</span></div>
   <h1 style="font-size:clamp(1.8rem,3vw,2.4rem)">Pay for order <span class="grad-text">{{ order.order_code }}</span></h1>
-  {% if just_paid %}<div class="alert alert-success" role="status"><i class="bi bi-check-circle" aria-hidden="true"></i>Thank you. We are confirming your payment; you will get a WhatsApp message shortly.</div>{% endif %}
+  {% if just_paid %}<div class="alert alert-success" role="status"><i class="bi bi-check-circle" aria-hidden="true"></i>Thank you. We are confirming your payment. You will see the update on your order page shortly.</div>{% endif %}
   {% if cancelled %}<div class="alert alert-warn" role="status"><i class="bi bi-info-circle" aria-hidden="true"></i>Payment was cancelled. You can try again below.</div>{% endif %}
   {% if error == 'utr_saved' %}<div class="alert alert-success" role="status">Thanks. We will match your UPI reference and confirm shortly.</div>
   {% elif error == 'utr_invalid' %}<div class="alert alert-error" role="alert">That reference does not look right. It is usually 12 digits.</div>
@@ -33,7 +33,7 @@
       </form>
     </section>
     {% elif order.currency == 'INR' and not card_enabled %}
-    <div class="alert alert-info">UPI payments are being set up. We will send you a payment link on WhatsApp.</div>
+    <div class="alert alert-info">UPI payments are being set up. We will message you on your order page with how to pay.</div>
     {% endif %}
     {% if order.currency != 'INR' or card_enabled %}
     <section class="card card-pad" style="margin-top:24px">

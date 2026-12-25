@@ -1,7 +1,7 @@
 """Payment providers. No Razorpay.
 
 India        -> UPI intent link + QR (money lands directly in your UPI ID;
-                you confirm it on the admin page, which sends the WhatsApp receipts).
+                you confirm it on the admin page, which posts the receipt in the order's messages).
 International -> Stripe Checkout (confirmed by /webhook/stripe) or
                 PayPal Orders v2 (confirmed when we capture on return), chosen by INTL_PROVIDER.
 """

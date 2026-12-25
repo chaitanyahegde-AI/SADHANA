@@ -2,7 +2,7 @@
 {% block title %}My account | {{ store_name }}{% endblock %}
 {% block account %}
 {{ ui.welcome_banner(customer.name.split(' ')[0] if customer.name else 'there', 'account.jpg',
-   [('bi-whatsapp','Order updates','On WhatsApp'),('bi-truck','Free delivery','Above ' ~ (free_shipping_above|inr))],
+   [('bi-chat-dots','Order updates','On each order page'),('bi-truck','Free delivery','Above ' ~ (free_shipping_above|inr))],
    stats, 'Your account', 'Track orders, manage addresses and keep a list of the honeys you love.') }}
 <div class="section-head" style="margin-bottom:16px"><h2 style="font-size:1.4rem;margin:0">Recent orders</h2><a href="{{ url_for('account_orders') }}">See all <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>
 {% include "account/_orders_table.html" %}

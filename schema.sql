@@ -55,8 +55,6 @@ CREATE TABLE IF NOT EXISTS customers (
     address        TEXT,
     country        CHAR(2),
     preferred_lang VARCHAR(10) NOT NULL DEFAULT 'en',
-    wa_opt_in      TINYINT(1) NOT NULL DEFAULT 0,
-    wa_opt_in_at   DATETIME NULL,
     created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_customers_phone_e164 (phone_e164)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -83,7 +81,6 @@ CREATE TABLE IF NOT EXISTS orders (
     customer_payment_ref VARCHAR(100),               -- UTR typed by the customer on the pay page
     provider_session_id  VARCHAR(255),               -- Stripe Checkout Session / PayPal order id
     delivery_option   VARCHAR(20) NOT NULL DEFAULT 'standard',   -- standard | express
-    wa_consent        TINYINT(1) NOT NULL DEFAULT 0,
     preferred_lang    VARCHAR(10) NOT NULL DEFAULT 'en',
     courier           VARCHAR(100),
     tracking_url      VARCHAR(500),
@@ -123,39 +120,24 @@ CREATE TABLE IF NOT EXISTS reviews (
     product_id   INT NOT NULL,
     rating       INT NOT NULL,
     comment      TEXT,
+    order_id     INT NULL,                           -- set when written from the order page (verified buyer)
+    is_hidden    TINYINT(1) NOT NULL DEFAULT 0,      -- hidden by admin
     review_date  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Every WhatsApp message we try to send, with its delivery status from the webhook.
-CREATE TABLE IF NOT EXISTS whatsapp_messages (
-    id          INT AUTO_INCREMENT PRIMARY KEY,
-    order_id    INT NULL,
-    to_number   VARCHAR(20) NOT NULL,
-    template    VARCHAR(100) NOT NULL,
-    lang        VARCHAR(10),
-    wamid       VARCHAR(128) UNIQUE,                 -- Meta's message id
-    status      VARCHAR(20) NOT NULL,                -- accepted|sent|delivered|read|failed|error|dry_run
-    error       TEXT,
-    created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    INDEX idx_wa_order (order_id)
+-- Messages between the shop and a customer, one thread per order (shown on the order page and in admin).
+CREATE TABLE IF NOT EXISTS messages (
+    id                INT AUTO_INCREMENT PRIMARY KEY,
+    order_id          INT NOT NULL,
+    sender            VARCHAR(10) NOT NULL,          -- store | customer
+    body              TEXT NOT NULL,
+    is_auto           TINYINT(1) NOT NULL DEFAULT 0, -- automatic update (order placed, paid, shipped...)
+    read_by_store     TINYINT(1) NOT NULL DEFAULT 0,
+    read_by_customer  TINYINT(1) NOT NULL DEFAULT 0,
+    created_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_messages_order (order_id, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Proof of WhatsApp opt-in / opt-out (Meta policy + GDPR/DPDP records). Append-only.
-CREATE TABLE IF NOT EXISTS whatsapp_consents (
-    id            INT AUTO_INCREMENT PRIMARY KEY,
-    customer_id   INT NULL,
-    phone_e164    VARCHAR(20) NOT NULL,
-    consent       TINYINT(1) NOT NULL,               -- 1 = opted in, 0 = opted out
-    source        VARCHAR(30) NOT NULL,              -- checkout | whatsapp_stop | admin
-    consent_text  VARCHAR(500),
-    ip            VARCHAR(45),
-    user_agent    VARCHAR(255),
-    created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_consent_phone (phone_e164)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
--- Phase 3: 1 INR = rate_per_inr units of currency. Refresh with `python update_rates.py`.
 CREATE TABLE IF NOT EXISTS exchange_rates (
     currency      CHAR(3) PRIMARY KEY,
     rate_per_inr  DECIMAL(18,8) NOT NULL,

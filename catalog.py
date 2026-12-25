@@ -22,7 +22,7 @@ BASE_SELECT = """
     FROM products p
     LEFT JOIN categories c ON c.category_id = p.category_id
     LEFT JOIN (SELECT product_id, AVG(rating) AS avg_rating, COUNT(*) AS n
-               FROM reviews GROUP BY product_id) r ON r.product_id = p.product_id
+               FROM reviews WHERE COALESCE(is_hidden,0)=0 GROUP BY product_id) r ON r.product_id = p.product_id
 """
 
 
@@ -141,9 +141,10 @@ def get_product(slug_or_id):
         cur.execute("SELECT image FROM product_images WHERE product_id=%s ORDER BY sort_order, id", (p["product_id"],))
         gallery = [r["image"] for r in cur.fetchall()]
         p["images"] = [i for i in [p.get("image")] + gallery if i]
-        cur.execute("""SELECT r.rating, r.comment, r.review_date, c.name
+        cur.execute("""SELECT r.rating, r.comment, r.review_date, c.name, (r.order_id IS NOT NULL) AS verified
                        FROM reviews r JOIN customers c ON c.customer_id = r.customer_id
-                       WHERE r.product_id=%s ORDER BY r.review_date DESC LIMIT 30""", (p["product_id"],))
+                       WHERE r.product_id=%s AND COALESCE(r.is_hidden,0)=0
+                       ORDER BY r.review_date DESC LIMIT 30""", (p["product_id"],))
         p["reviews"] = cur.fetchall()
         dist = {i: 0 for i in range(1, 6)}
         for r in p["reviews"]:
@@ -190,7 +191,7 @@ def testimonials(limit=6):
         cur.execute("""SELECT r.rating, r.comment, c.name, p.product_name, c.address
                        FROM reviews r JOIN customers c ON c.customer_id = r.customer_id
                        JOIN products p ON p.product_id = r.product_id
-                       WHERE r.rating >= 4 AND CHAR_LENGTH(r.comment) > 40
+                       WHERE r.rating >= 4 AND CHAR_LENGTH(r.comment) > 40 AND COALESCE(r.is_hidden,0)=0
                        ORDER BY r.rating DESC, r.review_date DESC LIMIT %s""", (limit,))
         rows = cur.fetchall()
         for r in rows:
@@ -210,7 +211,7 @@ def store_stats():
         products = cur.fetchone()["n"]
         cur.execute("SELECT COUNT(DISTINCT customer_id) n FROM orders WHERE order_status IN ('paid','shipped','delivered')")
         families = cur.fetchone()["n"]
-        cur.execute("SELECT COALESCE(AVG(rating),0) a, COUNT(*) n FROM reviews")
+        cur.execute("SELECT COALESCE(AVG(rating),0) a, COUNT(*) n FROM reviews WHERE COALESCE(is_hidden,0)=0")
         row = cur.fetchone()
         return {"products": products, "families": families,
                 "avg_rating": round(float(row["a"]), 1), "reviews": row["n"]}
@@ -249,3 +250,42 @@ def delivery_estimate(pincode, today=None):
     fmt = lambda d: d.strftime("%a, %d %b").replace(" 0", " ")  # noqa: E731
     return {"ok": True, "zone": zone, "days": f"{lo}-{hi}", "from": fmt(a), "to": fmt(b),
             "express": fmt(add_days(today, max(1, lo - 1)))}
+
+
+def all_reviews(product_slug=None, stars=None, page=1, per_page=20):
+    """Visible reviews for the Reviews page, newest first, with a rating summary."""
+    where, params = ["COALESCE(r.is_hidden,0)=0"], []
+    if product_slug:
+        where.append("COALESCE(p.slug, p.product_id)=%s")
+        params.append(product_slug)
+    if stars in range(1, 6):
+        where.append("r.rating=%s")
+        params.append(stars)
+    sql_where = " WHERE " + " AND ".join(where)
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    try:
+        base = """FROM reviews r JOIN customers c ON c.customer_id = r.customer_id
+                  JOIN products p ON p.product_id = r.product_id"""
+        cur.execute(f"SELECT COUNT(*) n {base}{sql_where}", params)
+        total = cur.fetchone()["n"]
+        cur.execute(f"""SELECT r.review_id, r.rating, r.comment, r.review_date, c.name, p.product_name,
+                               COALESCE(p.slug, p.product_id) AS slug, p.image, (r.order_id IS NOT NULL) AS verified
+                        {base}{sql_where} ORDER BY r.review_date DESC, r.review_id DESC
+                        LIMIT %s OFFSET %s""", params + [per_page, (page - 1) * per_page])
+        rows = cur.fetchall()
+        cur.execute("""SELECT rating, COUNT(*) n FROM reviews WHERE COALESCE(is_hidden,0)=0 GROUP BY rating""")
+        dist = {i: 0 for i in range(1, 6)}
+        for r in cur.fetchall():
+            dist[int(r["rating"])] = r["n"]
+        count = sum(dist.values())
+        avg = round(sum(k * v for k, v in dist.items()) / count, 1) if count else 0
+        cur.execute("""SELECT COALESCE(p.slug, p.product_id) AS slug, p.product_name, COUNT(*) n FROM reviews r JOIN products p
+                       ON p.product_id = r.product_id WHERE COALESCE(r.is_hidden,0)=0
+                       GROUP BY p.product_id ORDER BY n DESC""")
+        products = cur.fetchall()
+        return {"items": rows, "total": total, "pages": max(1, -(-total // per_page)), "page": page,
+                "dist": dist, "count": count, "avg": avg, "products": products}
+    finally:
+        cur.close()
+        conn.close()

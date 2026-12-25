@@ -51,7 +51,7 @@
     </div>
     <div class="facts">
       <div class="fact"><i class="bi bi-droplet-half" aria-hidden="true"></i>Raw, never heated</div>
-      <div class="fact"><i class="bi bi-whatsapp" aria-hidden="true"></i>Updates on WhatsApp</div>
+      <div class="fact"><i class="bi bi-chat-dots" aria-hidden="true"></i>Updates on your order page</div>
       <div class="fact"><i class="bi bi-shield-check" aria-hidden="true"></i>Leak-proof packing</div>
     </div>
   </div>
@@ -70,7 +70,7 @@
     </div>
     <div role="tabpanel" id="p-ship" aria-labelledby="t-ship" hidden class="prose">
       <p>Orders are packed within 48 hours of payment. Standard delivery takes 3 to 6 days across India and is free above {{ free_shipping_above|inr }}. Express delivery (1 to 3 days) is available at checkout.</p>
-      <p>If a bottle arrives damaged or leaking, send us a photo on WhatsApp within 48 hours and we will replace it. <a href="{{ url_for('legal', page='refund-policy') }}">Full refund policy</a>.</p>
+      <p>If a bottle arrives damaged or leaking, message us from your order page within 48 hours and we will replace it. <a href="{{ url_for('legal', page='refund-policy') }}">Full refund policy</a>.</p>
     </div>
   </div>
 </section>
@@ -87,7 +87,7 @@
     <div class="grid" style="grid-template-columns:1.3fr 1fr;gap:32px">
       <div>
         {% for r in product.reviews %}
-        <div class="review">{{ ui.stars(r.rating) }}<p style="margin:6px 0">{{ r.comment }}</p><span class="small muted">{{ r.name }} &middot; {{ r.review_date|dt }}</span></div>
+        <div class="review">{{ ui.stars(r.rating) }}<p style="margin:6px 0">{{ r.comment }}</p><span class="small muted">{{ r.name }} &middot; {{ r.review_date|dt }}{% if r.verified %} &middot; <span class="verified"><i class="bi bi-patch-check-fill" aria-hidden="true"></i> Verified buyer</span>{% endif %}</span></div>
         {% else %}<p class="muted">No reviews yet. Be the first to share how you liked it.</p>{% endfor %}
       </div>
       <div class="card card-pad" style="align-self:start">

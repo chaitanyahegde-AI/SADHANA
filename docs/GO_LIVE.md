@@ -1,7 +1,9 @@
-# Run Sadhana and go live: WhatsApp + payments (no cash on delivery)
+# Run Sadhana and go live: payments (no cash on delivery)
 
 Customers pay online before you ship: **UPI** in India, and optionally **card / PayPal**.
 There is no cash-on-delivery option anywhere in the store or the admin.
+All order updates and customer messages happen **on the website** (the customer's order page and
+Admin → Messages), so there is no WhatsApp or Meta account to set up.
 
 ---
 
@@ -9,15 +11,14 @@ There is no cash-on-delivery option anywhere in the store or the admin.
 
 1. Install **Python 3.11 or newer** from python.org. On the first installer screen tick **"Add python.exe to PATH"**.
 2. Install **MySQL Server 8** (dev.mysql.com → MySQL Community Server). Remember the root password you set.
-3. Download the project from GitHub (branch `claude/awesome-ptolemy-w6lj07`) and unzip it.
+3. Get the project from GitHub (branch `claude/awesome-ptolemy-w6lj07`):
+   `git clone -b claude/awesome-ptolemy-w6lj07 https://github.com/chaitanyahegde-AI/SADHANA.git`
 4. Double-click **`START_SADHANA.bat`**. Type your **MySQL password** when asked. That is the only question.
-5. It installs everything, creates the database, adds demo products, runs the tests, and opens
-   **http://localhost:5000** in your browser.
+5. It installs everything, creates the database, adds starter products, runs the tests, and opens
+   the **home page** (http://localhost:5000) in your browser.
 6. The black window shows the **admin login** (also saved in the `.env` file). Admin page: http://localhost:5000/admin
 
 Next time: just double-click `START_SADHANA.bat` again. Keep the black window open while the shop runs.
-
-At this point WhatsApp is in **test mode**: messages are printed in the black window instead of being sent.
 
 ---
 
@@ -35,43 +36,25 @@ At this point WhatsApp is in **test mode**: messages are printed in the black wi
 
 How you confirm a UPI payment:
 1. The customer pays and (optionally) types the 12-digit UTR on the payment page.
+   That UTR also arrives in **Admin → Messages** as a message from the customer.
 2. You check your bank / UPI app for the amount and order number (it is in the payment note).
 3. In **Admin → Orders**, press **Mark paid** (method UPI, paste the UTR).
-   The customer gets "Payment received" on WhatsApp automatically.
+   "Payment received" is posted on the customer's order page automatically.
 4. When you post it, press **Mark shipped** with the courier name and tracking link.
-   The customer gets the tracking message. Later press **Mark delivered**.
+   The tracking link is posted on the order page. Later press **Mark delivered**:
+   the customer is asked to rate what they bought.
 
 Orders that are never paid stay in "Pending payment". You can **Cancel** them; stock goes back.
 
 ---
 
-## Step 3: WhatsApp (Meta WhatsApp Cloud API)
+## Step 3: Customer messages
 
-Full click-by-click guide with the exact template texts: **`docs/WHATSAPP_SETUP.md`**.
-The two templates with buttons need your real web address (Step 5), so decide the domain first. Short version:
-
-1. **business.facebook.com** → create a Business portfolio for Sadhana Honey (verify the business when asked).
-2. **developers.facebook.com** → My Apps → Create app → type **Business** → add the **WhatsApp** product.
-3. Add your **business phone number** (a number that is NOT already used in the normal WhatsApp app)
-   and verify it by SMS or call.
-4. Create a **permanent token**: Business settings → Users → System users → Add (Admin) →
-   Assign the app → Generate token with `whatsapp_business_messaging` and `whatsapp_business_management`.
-5. Submit the 5 message templates from `docs/WHATSAPP_SETUP.md` (category **Utility**, names exactly as written):
-   `new_order`, `order_confirmation`, `payment_received`, `owner_payment_alert`, `order_shipped`.
-   Approval usually takes minutes to a few hours.
-6. Put the values in `.env`:
-   ```
-   WA_TOKEN=the permanent token
-   WA_PHONE_ID=the Phone number ID (not the phone number itself)
-   WA_APP_SECRET=App settings → Basic → App secret
-   OWNER_NUMBER=+919876543210      (your personal WhatsApp, gets the new-order alerts)
-   ```
-7. Restart. Place a test order with your own phone number and tick the WhatsApp box:
-   you should get the owner alert and the customer confirmation with the **Pay now** button.
-   If something fails, the reason is in **Admin → Orders** (WhatsApp column).
-
-The webhook (Step 5 below) is needed for delivery ticks and for customers replying **STOP**.
-Sending messages works without it.
+* Every order has its own conversation. The customer sees it on their order page
+  (the link after checkout, and under My account → Orders).
+* You answer in **Admin → Messages**. The side menu shows how many are unread, and the screen
+  checks for new messages every 15 seconds. Quick-reply buttons fill in common answers.
+* Keep the admin page open on your phone or computer during the day so you see new messages.
 
 ---
 
@@ -100,22 +83,14 @@ Test first with sandbox keys (`PAYPAL_API_BASE=https://api-m.sandbox.paypal.com`
 
 ## Step 5: Put the shop online (needed for real customers)
 
-Customers open the **Pay now** and **Track** links on their phones, so the shop must be on the internet,
-not only on `localhost`.
+Customers open their order page and the payment page on their phones, so the shop must be on the
+internet, not only on `localhost`.
 
 1. Host it on any Python host with MySQL (for example a small VPS, Railway, Render or PythonAnywhere).
    Start command: `gunicorn app:app`. Copy your `.env` values into the host's environment settings.
-2. Point your domain at it and make sure it uses **https**.
-3. The **Pay now** and **Track** buttons in WhatsApp take their web address from the templates, not from `.env`:
-   when you create `order_confirmation` and `order_shipped` in Meta, set the button URL to
-   `https://your-domain.in/pay/{{1}}` and `https://your-domain.in/track/{{1}}` (see `docs/WHATSAPP_SETUP.md`).
-   So create those two templates only once you know your domain.
-4. Meta app → WhatsApp → Configuration → Webhook:
-   * Callback URL: `https://your-domain.in/webhook/whatsapp`
-   * Verify token: the `WA_VERIFY_TOKEN` value from `.env`
-   * Subscribe to the **messages** field.
-5. Before launch: `START_SADHANA.bat --remove-demo` (removes demo customers, orders and reviews),
-   then edit or hide the demo products in **Admin → Products**, and add your real photos.
+2. Point your domain at it and make sure it uses **https**. Set `PUBLIC_BASE_URL=https://your-domain.in`.
+3. Before launch: if the admin dashboard shows **Sample data is still in your shop**, click
+   **Remove sample data**. Then edit or hide the starter products in **Admin → Products** and add your real photos.
 
 `docs/GLOBALIZATION.md` covers hosting, export paperwork and international shipping in more detail.
 
@@ -123,10 +98,10 @@ not only on `localhost`.
 
 ## Launch checklist
 
-- [ ] Test order with your own phone: owner alert + customer confirmation arrive
-- [ ] Paid by UPI → Mark paid → "Payment received" arrives
-- [ ] Mark shipped → tracking message arrives
-- [ ] Reply STOP from the test phone → no more messages to it
-- [ ] Demo data removed, real products, prices and photos in place
+- [ ] Test order: the order page shows "Thank you..." and the payment options
+- [ ] Send a message from the order page → it appears in Admin → Messages → reply → the reply shows on the order page
+- [ ] Paid by UPI → Mark paid → "Payment received" appears on the order page
+- [ ] Mark shipped → tracking link appears; Mark delivered → review form appears
+- [ ] Sample data removed, real products, prices and photos in place
 - [ ] Policy pages (`templates/legal/`) read and correct
 - [ ] Admin password changed if you have shared it; `.env` never uploaded to GitHub

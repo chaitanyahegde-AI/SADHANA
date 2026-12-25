@@ -1,17 +1,18 @@
-# Sadhana Honey: Flask + MySQL store with WhatsApp checkout
+# Sadhana Honey: Flask + MySQL honey shop
 
-Customers add honey to the cart, fill a short form, and click **Place Order**. They never leave the site
-or press send in WhatsApp. The server:
+Customers add honey to the cart, fill a short form and click **Place Order**. Everything happens on
+the website, with no WhatsApp or other app needed:
 
-1. **Phase 1**: recomputes the total from DB prices, saves the order (`SAD1042`, status
-   `pending_payment`) and sends the owner a WhatsApp alert (`new_order` template). If WhatsApp
-   is down, the order is still saved and the error is logged.
-2. **Phase 2**: sends the customer an `order_confirmation` with a **Pay Now** button (if they
-   ticked consent). India pays by **UPI** and the owner confirms in `/admin/orders`; international
-   customers pay by **Stripe** (webhook) or **PayPal**. Then "Payment received ✅" goes to the customer, an alert
-   goes to the owner, and later `order_shipped` goes out with a tracking button.
-3. **Phase 3**: multi-currency prices, country-based shipping and tax, template translations,
-   legal pages and consent records.
+1. The server recomputes the total from database prices and saves the order (`SAD1042`, status
+   `pending_payment`).
+2. The customer lands on their **private order page** (`/track/<token>`): payment options, live
+   status and a **message box** to talk to the shop. Every step posts an automatic update there
+   (order placed, payment received, shipped with tracking, delivered).
+3. India pays by **UPI** (the owner confirms in Admin > Orders); international customers pay by
+   **Stripe** (webhook) or **PayPal**. No cash on delivery.
+4. The owner reads and answers messages in **Admin > Messages** (unread count in the side menu).
+5. After delivery the customer can rate each item from the order page (**Verified buyer** reviews),
+   shown on the **Reviews** page and moderated in **Admin > Reviews**.
 
 No Razorpay anywhere.
 
@@ -19,9 +20,9 @@ No Razorpay anywhere.
 
 | File | What it does |
 |---|---|
-| `app.py` | Flask routes (store pages, `/checkout`, `/pay/<token>`, `/webhook/stripe`, `/webhook/whatsapp`, `/admin/orders/<id>/mark_paid` and `.../mark_shipped`, legal pages) |
-| `whatsapp.py` | `send_template()` helper for the Meta Cloud API, logs every message, webhook signature check |
-| `orders.py` | Create order, notifications, idempotent `mark_paid` / `mark_shipped`, STOP opt-out |
+| `app.py` | Flask routes (store pages, `/checkout`, `/pay/<token>`, `/track/<token>`, `/reviews`, `/webhook/stripe`, admin pages, JSON API for the React screens, legal pages) |
+| `messages.py` | Order message threads: post, read, unread counts, admin inbox |
+| `orders.py` | Create order, idempotent `mark_paid` / `mark_shipped` / `mark_delivered` / `cancel`, automatic order updates |
 | `pricing.py` | The only place totals are computed: currency, shipping, GST |
 | `payments.py` | UPI link + QR, Stripe Checkout, PayPal Orders |
 | `schema.sql` | Full MySQL schema (fresh install) |
@@ -29,15 +30,14 @@ No Razorpay anywhere.
 | `update_rates.py` | Daily exchange-rate refresh |
 | `catalog.py` | Product listing queries: filters, sort, pagination, reviews, PIN-code delivery estimate |
 | `content.py` | **The words and numbers on the Home and About pages**: edit this file to change them |
-| `seed_demo.py` | Demo products, reviews and orders for an empty shop (`--remove-demo` deletes the demo customers) |
+| `seed_demo.py` | Starter categories and products for an empty shop (no fake customers); removes old sample data |
 | `static/css/sadhana.css` | The one stylesheet: colours, fonts and every reusable class |
 | `static/js/sadhana.js` | The one animation file: count-up, word pop-in, scroll reveal, steps line, reading bar, tabs, gallery |
 | `static/js/checkout.js`, `static/js/admin-charts.js` | Checkout (live quote, places the order) and the admin charts |
-| `templates/` | Every page: `home`, `products`, `product`, `cart`, `checkout`, `order_success`, `pay`, `track`, `about`, `account/*`, `auth/*`, `admin/*`, `legal/*` |
-| `docs/WHATSAPP_SETUP.md` | Meta setup step by step + **exact template texts** (EN, HI, AR) |
+| `templates/` | Every page: `home`, `products`, `product`, `cart`, `checkout`, `order_success`, `pay`, `track`, `reviews`, `about`, `account/*`, `auth/*`, `admin/*`, `legal/*` |
 | `docs/GLOBALIZATION.md` | Hosting, export paperwork, payments, shipping, tax, legal: step by step |
 | `START_SADHANA.bat`, `setup_sadhana.py` | One-click setup + start |
-| `tests/test_e2e.py` | End-to-end tests against real MySQL + a fake Meta/PayPal API |
+| `tests/test_e2e.py` | End-to-end tests against real MySQL + a fake PayPal API |
 
 ## Start it (Windows): one double-click
 
@@ -46,25 +46,22 @@ You need **Python 3.11+** (tick "Add python.exe to PATH" when installing) and **
 1. Double-click **`START_SADHANA.bat`**.
 2. The first time, it asks **only your MySQL password**. Everything else is automatic:
    * creates `.venv` and installs the packages,
-   * writes `.env` (secret key, admin password and webhook token are generated),
+   * writes `.env` (secret key and admin password are generated),
    * creates the `sadhana_store` database and all tables (an older `honey_business` database is left untouched),
-   * if the products table is empty, adds demo products, reviews and orders so every page looks alive,
+   * if the products table is empty, adds starter categories and products (no fake customers or orders),
    * runs the full test suite on a separate `sadhana_test` database,
-   * starts the store and opens http://localhost:5000/products in your browser.
+   * starts the store and opens the **home page** (http://localhost:5000/) in your browser.
 3. The window shows the **admin login** (`admin` / generated password, also saved in `.env`).
 4. Next time, just double-click again. There are no questions, and it starts in a few seconds.
 
 `TEST_SADHANA.bat` re-runs the tests any time. Mac/Linux: `./start.sh`.
 
-**Going live (WhatsApp, UPI, card/PayPal, hosting): follow `docs/GO_LIVE.md` step by step.** There is no cash on delivery: customers pay online before you ship.
+**Going live (UPI, card/PayPal, hosting): follow `docs/GO_LIVE.md` step by step.** There is no cash on delivery: customers pay online before you ship.
 
-Until you fill in `.env`, WhatsApp runs in **test mode** (messages are printed in the window, not sent).
 To go live, open `.env` in Notepad, fill these lines, then run `START_SADHANA.bat` again:
 
 | Line in `.env` | What to put |
 |---|---|
-| `WA_TOKEN`, `WA_PHONE_ID`, `WA_APP_SECRET` | From Meta (see `docs/WHATSAPP_SETUP.md`) |
-| `OWNER_NUMBER` | Your personal WhatsApp, e.g. `+919876543210` |
 | `UPI_VPA` | Your business UPI ID, e.g. `sadhanahoney@okhdfcbank` |
 | `STRIPE_*` / `PAYPAL_*` | Only if you take card/international payments |
 | `PUBLIC_BASE_URL` | Your real `https://` domain once the site is online |
@@ -129,21 +126,20 @@ The shop installs on Android phones as an app (its own icon, full screen, an off
 
 ## Before you launch
 
-1. Remove the demo customers, orders and reviews: `START_SADHANA.bat --remove-demo` (Mac/Linux: `./start.sh --remove-demo`).
-   Then edit or hide the demo products in **Admin > Products**.
+1. If the admin dashboard shows **Sample data is still in your shop**, click **Remove sample data**
+   (or run `START_SADHANA.bat --remove-demo`). Then edit or hide the starter products in **Admin > Products**.
 2. Check the text in `content.py` and the four policy pages in `templates/legal/`.
 3. Change `ADMIN_PASSWORD` in `.env` if you have shared it, and never commit `.env`.
 
 ## Tests
 
 `TEST_SADHANA.bat` (or `./start.sh --test --no-run`). They run against `sadhana_test` and never touch `sadhana_store`.
-They cover: server-side totals ignoring a tampered client total, the owner alert payload, order saved
-when WhatsApp returns 500 or is unreachable, validation, rate limiting, the customer confirmation
-with the Pay Now button, the UPI pay page, admin mark-paid (login, CSRF, no double receipts),
-shipped + tracking, the Stripe webhook (bad signature, wrong amount, retries), the PayPal
-create/capture flow, the WhatsApp webhook (verify handshake, signature, status ordering, STOP
-opt-out), per-country quotes, international on/off, template language + fallback, and a smoke test
-that opens every store, account and admin page.
+They cover: server-side totals ignoring a tampered client total, the first order message,
+validation, rate limiting, order-page messages both ways (CSRF, admin login, unread counts),
+the UPI pay page and UTR message, admin mark-paid (login, CSRF, no double receipts), shipped +
+tracking + delivered messages, the Stripe webhook (bad signature, wrong amount, retries), the PayPal
+create/capture flow, verified-buyer reviews and moderation, sample-data removal, per-country quotes,
+international on/off, the React cart/admin API, and a smoke test that opens every store, account and admin page.
 
 ## API: `POST /checkout`
 
@@ -151,12 +147,12 @@ that opens every store, account and admin page.
 {
   "customer": {"name": "Asha Rao", "dial_code": "+91", "phone": "98450 12345", "email": "",
                "address": "12 MG Road", "city": "Bengaluru", "state": "Karnataka",
-               "postal_code": "560038", "country": "IN", "wa_consent": true, "lang": "en"},
+               "postal_code": "560038", "country": "IN", "lang": "en"},
   "items": [{"product_id": 1, "qty": 2}],
   "delivery": "standard"
 }
 ```
-→ `201 {"ok": true, "order_id": "SAD1042", "total": "₹1,197.90", "pay_url": "https://…/pay/<token>", "success_url": "/order-success/<token>", "whatsapp_sent": true}`
+→ `201 {"ok": true, "order_id": "SAD1042", "total": "₹1,197.90", "pay_url": "https://…/pay/<token>", "success_url": "/order-success/<token>"}`
 or `400 {"ok": false, "error": "Please enter a valid phone number."}`
 
 Any `total`/`price` the browser sends is ignored.

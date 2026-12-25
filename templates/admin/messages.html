@@ -1,0 +1,12 @@
+{% extends "admin/_layout.html" %}
+{% block admin %}
+<div data-react="inbox" data-csrf="{{ csrf_token() }}">
+  <h1 style="font-size:1.9rem">Messages</h1>
+  <div class="card table-wrap"><table class="table">
+    <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Last message</th><th scope="col">When</th></tr></thead>
+    <tbody>{% for t in react_data.threads %}
+    <tr><td class="strong">{{ t.code }}{% if t.unread %} <span class="badge b-amber">{{ t.unread }} new</span>{% endif %}</td><td>{{ t.customer }}</td><td class="small">{{ t.last_body[:120] }}</td><td class="small">{{ t.last_label }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">No messages yet.</td></tr>{% endfor %}</tbody></table></div>
+</div><script type="application/json" data-react-data>{{ react_data|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='react/sadhana-react.js') }}" defer></script>{% endblock %}

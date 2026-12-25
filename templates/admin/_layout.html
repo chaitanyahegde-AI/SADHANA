@@ -4,8 +4,8 @@
 <div class="container section" style="padding-top:32px;max-width:1360px">
   <div class="shell">
     <nav class="card side-nav" aria-label="Admin">
-      {% for ep, key, icon, label in [('admin_dashboard','dashboard','bi-speedometer2','Dashboard'),('admin_orders','orders','bi-receipt','Orders'),('admin_products','products','bi-box-seam','Products'),('admin_users','users','bi-people','Customers')] %}
-      <a href="{{ url_for(ep) }}" {% if active == key %}aria-current="page"{% endif %}><i class="bi {{ icon }}" aria-hidden="true"></i>{{ label }}</a>
+      {% for ep, key, icon, label in [('admin_dashboard','dashboard','bi-speedometer2','Dashboard'),('admin_orders','orders','bi-receipt','Orders'),('admin_products','products','bi-box-seam','Products'),('admin_messages','messages','bi-chat-dots','Messages'),('admin_reviews','reviews','bi-star','Reviews'),('admin_users','users','bi-people','Customers')] %}
+      <a href="{{ url_for(ep) }}" {% if active == key %}aria-current="page"{% endif %}><i class="bi {{ icon }}" aria-hidden="true"></i>{{ label }}{% if key == 'messages' %}{% set n = admin_unread() %}{% if n %}<span class="nav-count" aria-label="{{ n }} unread">{{ n }}</span>{% endif %}{% endif %}</a>
       {% endfor %}
       <hr><a href="{{ url_for('home') }}"><i class="bi bi-shop" aria-hidden="true"></i>View store</a>
       <a href="{{ url_for('admin_logout') }}"><i class="bi bi-box-arrow-right" aria-hidden="true"></i>Sign out</a>

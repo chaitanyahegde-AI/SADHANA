@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 
-const FILTERS = [["all", "All"], ["account", "Accounts"], ["guest", "Guests"], ["wa", "WhatsApp opted in"]];
-const COLS = [["name", "Customer"], ["email", "Contact"], [null, "Type"], [null, "WhatsApp"], ["orders", "Orders"], ["spent", "Spent"], ["joined", "Joined"]];
+const FILTERS = [["all", "All"], ["account", "Accounts"], ["guest", "Guests"], ["buyers", "Have ordered"]];
+const COLS = [["name", "Customer"], ["email", "Contact"], [null, "Type"], ["orders", "Orders"], ["spent", "Spent"], ["joined", "Joined"]];
 
 function csvCell(v) {
   const s = String(v ?? "");
@@ -14,7 +14,7 @@ export default function Customers({ initial }) {
   const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState({ key: "joined", dir: -1 });
 
-  const pass = (u, f) => f === "account" ? u.account : f === "guest" ? !u.account : f === "wa" ? u.wa : true;
+  const pass = (u, f) => f === "account" ? u.account : f === "guest" ? !u.account : f === "buyers" ? u.orders > 0 : true;
 
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -27,8 +27,8 @@ export default function Customers({ initial }) {
   }, [users, q, filter, sort]);
 
   function exportCsv() {
-    const head = ["Name", "Email", "Phone", "Type", "WhatsApp", "Orders", "Spent (INR)", "Joined"];
-    const rows = shown.map((u) => [u.name, u.email, u.phone, u.account ? "Account" : "Guest", u.wa ? "Yes" : "No", u.orders, u.spent, (u.joined || "").slice(0, 10)]);
+    const head = ["Name", "Email", "Phone", "Type", "Orders", "Spent (INR)", "Joined"];
+    const rows = shown.map((u) => [u.name, u.email, u.phone, u.account ? "Account" : "Guest", u.orders, u.spent, (u.joined || "").slice(0, 10)]);
     const csv = [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" }));
@@ -81,13 +81,12 @@ export default function Customers({ initial }) {
                 <td className="strong">{u.name || "-"}</td>
                 <td className="small">{u.email && <a href={"mailto:" + u.email}>{u.email}</a>}<br />{u.phone}</td>
                 <td>{u.account ? <span className="badge b-blue">Account</span> : <span className="badge b-neutral">Guest</span>}</td>
-                <td>{u.wa ? <span className="badge b-green">Opted in</span> : <span className="badge b-neutral">No</span>}</td>
                 <td className="num">{u.orders}</td>
                 <td className="num">{u.spent_label}</td>
                 <td>{u.joined_label}</td>
               </tr>
             ))}
-            {!shown.length && <tr><td colSpan={7} className="muted">{users.length ? "No customers match." : "No customers yet."}</td></tr>}
+            {!shown.length && <tr><td colSpan={6} className="muted">{users.length ? "No customers match." : "No customers yet."}</td></tr>}
           </tbody>
         </table>
       </div>

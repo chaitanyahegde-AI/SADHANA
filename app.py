@@ -20,10 +20,10 @@ from werkzeug.security import check_password_hash, generate_password_hash
 import catalog
 import config
 import content
+import messages as chat
 import orders as order_service
 import payments
 import pricing
-import whatsapp
 from db import get_db
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -142,6 +142,16 @@ def static_version(endpoint, values):
             pass
 
 
+def _admin_unread():
+    """Unread customer messages, for the admin side nav (only queried on admin pages)."""
+    if not session.get("admin"):
+        return 0
+    try:
+        return chat.unread_for_store()
+    except Exception:
+        return 0
+
+
 @app.context_processor
 def inject_globals():
     return {
@@ -153,6 +163,7 @@ def inject_globals():
         "logged_in": bool(session.get("user")),
         "user_name": session.get("user_fullname") or "",
         "is_admin": bool(session.get("admin")),
+        "admin_unread": _admin_unread,
         "free_shipping_above": config.FREE_SHIPPING_ABOVE_INR,
         "google_login": bool(os.environ.get("GOOGLE_CLIENT_ID")),
         "content": content,
@@ -413,7 +424,7 @@ def remove_from_cart(index):
 
 
 # =====================================================================
-# Checkout -> save order -> WhatsApp alerts
+# Checkout -> save order -> pay -> updates in the order's messages
 # =====================================================================
 @app.get("/checkout")
 def checkout_page():
@@ -467,7 +478,7 @@ def checkout_quote():
 @app.post("/checkout")
 def checkout_submit():
     """JSON in: {"customer": {name, dial_code, phone, email, address, city, state, postal_code,
-                              country, wa_consent, lang}, "items": [{product_id, qty}], "delivery"}
+                              country, lang}, "items": [{product_id, qty}], "delivery"}
     JSON out: {"ok": true, "order_id": "SAD1042", "pay_url": ..., "success_url": ...}"""
     if not request.is_json:
         return jsonify({"ok": False, "error": "Expected JSON"}), 415
@@ -487,7 +498,6 @@ def checkout_submit():
 
     session["cart"] = []
     session.modified = True
-    wa_customer = order.get("wa_customer")
     return jsonify({
         "ok": True,
         "order_id": order["order_code"],
@@ -496,7 +506,6 @@ def checkout_submit():
         "currency": order["currency"],
         "pay_url": url_for("pay_page", token=order["pay_token"], _external=True),
         "success_url": url_for("order_success", token=order["pay_token"]),
-        "whatsapp_sent": bool(wa_customer and wa_customer.get("ok")),
     }), 201
 
 
@@ -547,6 +556,7 @@ def pay_submit_utr(token):
         conn.commit()
         cur.close()
         conn.close()
+        chat.post(order["order_id"], "customer", f"I have paid by UPI. My reference (UTR) is {utr}.")
         return redirect(url_for("pay_page", token=token, error="utr_saved"))
     return redirect(url_for("pay_page", token=token, error="utr_invalid"))
 
@@ -622,7 +632,9 @@ def timeline_for(order):
 def track(token):
     order = _order_or_404(token)
     return render_template("track.html", order=order, steps=timeline_for(order),
-                           fmt=lambda v: pricing.format_money(v, order["currency"]))
+                           fmt=lambda v: pricing.format_money(v, order["currency"]),
+                           react_data=_customer_thread_json(order),
+                           reviewable=_reviewable_items(order))
 
 
 @app.post("/webhook/stripe")
@@ -658,54 +670,6 @@ def stripe_webhook():
                 order_service.mark_paid(order_id, "stripe", obj.get("payment_intent") or obj.get("id"),
                                         Decimal(obj["amount_total"]) / 100, order["currency"])
     return jsonify(received=True)
-
-
-STATUS_RANK = {"dry_run": 0, "error": 0, "accepted": 1, "sent": 2, "delivered": 3, "read": 4, "failed": 5}
-STOP_WORDS = {"STOP", "UNSUBSCRIBE", "STOP ALL", "OPT OUT", "OPTOUT"}
-
-
-@app.route("/webhook/whatsapp", methods=["GET", "POST"])
-def whatsapp_webhook():
-    if request.method == "GET":
-        # Meta's one-time verification handshake.
-        if (request.args.get("hub.mode") == "subscribe" and config.WA_VERIFY_TOKEN
-                and hmac.compare_digest(request.args.get("hub.verify_token", ""), config.WA_VERIFY_TOKEN)):
-            return request.args.get("hub.challenge", ""), 200
-        return "forbidden", 403
-
-    raw = request.get_data()
-    if not whatsapp.verify_signature(raw, request.headers.get("X-Hub-Signature-256")):
-        return "invalid signature", 403
-    data = request.get_json(silent=True) or {}
-
-    conn = get_db()
-    cur = conn.cursor()
-    try:
-        for entry in data.get("entry", []):
-            for change in entry.get("changes", []):
-                value = change.get("value", {})
-                for st in value.get("statuses", []):
-                    new = st.get("status")
-                    errors = "; ".join(f"{e.get('code')}: {e.get('title')} {e.get('message', '')}".strip()
-                                       for e in st.get("errors", [])) or None
-                    cur.execute("SELECT status FROM whatsapp_messages WHERE wamid=%s", (st.get("id"),))
-                    row = cur.fetchone()
-                    if row and STATUS_RANK.get(new, 0) > STATUS_RANK.get(row[0], 0):
-                        cur.execute("UPDATE whatsapp_messages SET status=%s, error=COALESCE(%s, error) "
-                                    "WHERE wamid=%s", (new, errors, st.get("id")))
-                    if new == "failed":
-                        log.error("WhatsApp message %s to %s failed: %s", st.get("id"), st.get("recipient_id"), errors)
-                for msg in value.get("messages", []):
-                    body = (msg.get("text") or {}).get("body", "") if msg.get("type") == "text" else ""
-                    sender = "+" + str(msg.get("from", "")).lstrip("+")
-                    log.info("Incoming WhatsApp from %s: %s", sender, body[:200])
-                    if body.strip().upper() in STOP_WORDS:
-                        order_service.record_opt_out(sender)
-        conn.commit()
-    finally:
-        cur.close()
-        conn.close()
-    return "OK", 200
 
 
 # =====================================================================
@@ -1138,7 +1102,7 @@ def admin_dashboard():
     low_stock = _query("SELECT product_id, product_name, stock, slug FROM products WHERE COALESCE(is_active,1)=1 "
                        "AND stock <= 10 ORDER BY stock LIMIT 6")
     return render_template("admin/dashboard.html", kpis=kpis, charts=charts, recent=recent, low_stock=low_stock,
-                           to_ship=to_ship, customers=customers, active="dashboard")
+                           to_ship=to_ship, customers=customers, active="dashboard", demo=_demo_counts())
 
 
 def _admin_order_rows(status=""):
@@ -1149,8 +1113,8 @@ def _admin_order_rows(status=""):
         SELECT o.*, c.name AS account_name, c.phone AS legacy_phone, c.address AS legacy_address,
                GROUP_CONCAT(CONCAT(COALESCE(oi.product_name, p.product_name), ' x', oi.quantity)
                             ORDER BY oi.order_item_id SEPARATOR ', ') AS items,
-               (SELECT CONCAT(m.template, ': ', m.status) FROM whatsapp_messages m
-                 WHERE m.order_id = o.order_id ORDER BY m.id DESC LIMIT 1) AS last_wa
+               (SELECT COUNT(*) FROM messages m WHERE m.order_id = o.order_id AND m.read_by_store = 0) AS unread_msgs,
+               (SELECT COUNT(*) FROM messages m WHERE m.order_id = o.order_id AND m.sender = 'customer') AS customer_msgs
         FROM orders o
         LEFT JOIN customers c ON o.customer_id = c.customer_id
         LEFT JOIN order_items oi ON oi.order_id = o.order_id
@@ -1192,14 +1156,14 @@ def _order_action(order_id, action, data):
             method = "upi"
         ref = (data.get("ref") or "").strip()[:255] or None
         changed = order_service.mark_paid(order_id, method, ref)
-        msg = "Marked paid. WhatsApp receipts sent." if changed else "That order was not awaiting payment."
+        msg = "Marked paid. The customer sees it in their order messages." if changed else "That order was not awaiting payment."
     elif action == "mark_shipped":
         courier = (data.get("courier") or "").strip()[:100]
         tracking_url = (data.get("tracking_url") or "").strip()[:500]
         if tracking_url and not tracking_url.startswith(("https://", "http://")):
             return False, "The tracking link must start with https://", "error"
         changed = order_service.mark_shipped(order_id, courier, tracking_url or None)
-        msg = "Marked shipped. Customer notified on WhatsApp." if changed else "Only paid orders can be shipped."
+        msg = "Marked shipped. Tracking posted in the customer's order messages." if changed else "Only paid orders can be shipped."
     elif action == "mark_delivered":
         changed = order_service.mark_delivered(order_id)
         msg = "Marked delivered." if changed else "Only shipped orders can be marked delivered."
@@ -1287,7 +1251,7 @@ def admin_products():
 
 
 def _admin_user_rows():
-    users = _query(f"""SELECT c.customer_id, c.name, c.email, c.phone_e164, c.phone, c.created_at, c.wa_opt_in,
+    users = _query(f"""SELECT c.customer_id, c.name, c.email, c.phone_e164, c.phone, c.created_at,
                              (c.password IS NOT NULL) AS has_account,
                              COUNT(o.order_id) AS orders,
                              COALESCE(SUM(CASE WHEN o.order_status IN {PAID} THEN o.total END), 0) AS spent
@@ -1415,7 +1379,8 @@ def _order_json(r):
         "phone": r.get("phone_e164") or r.get("legacy_phone") or "",
         "address": r.get("shipping_address") or r.get("legacy_address") or "",
         "items": r.get("items") or "",
-        "last_wa": r.get("last_wa"),
+        "unread": int(r.get("unread_msgs") or 0),
+        "customer_msgs": int(r.get("customer_msgs") or 0),
         "total": r.get("total_fmt") or _money_str(r.get("total"), r.get("currency")),
         "method": (r.get("payment_method") or "").upper(),
         "status": r.get("order_status"),
@@ -1447,7 +1412,6 @@ def _user_json(u):
         "email": u.get("email") or "",
         "phone": u.get("phone_e164") or u.get("phone") or "",
         "account": bool(u.get("has_account")),
-        "wa": bool(u.get("wa_opt_in")),
         "orders": int(u.get("orders") or 0),
         "spent": float(u.get("spent") or 0),
         "spent_label": _money_str(u.get("spent")),
@@ -1493,6 +1457,192 @@ def api_admin_product_save(product_id):
 def api_admin_customers():
     _api_admin()
     return jsonify(users=[_user_json(u) for u in _admin_user_rows()])
+
+
+# ------------------------------------------------------------------ order messages (customer + shop)
+def _msg_json(m):
+    return {"id": m["id"], "sender": m["sender"], "body": m["body"], "auto": bool(m["is_auto"]),
+            "at": _iso(m["created_at"]), "at_label": dt_filter(m["created_at"], "%d %b, %H:%M")}
+
+
+def _customer_thread_json(order):
+    return {"order_code": order["order_code"], "store_name": config.STORE_NAME,
+            "api": url_for("api_track_messages", token=order["pay_token"]),
+            "messages": [_msg_json(m) for m in chat.thread(order["order_id"], "customer")]}
+
+
+@app.route("/api/track/<token>/messages", methods=["GET", "POST"])
+def api_track_messages(token):
+    order = order_service.load_order(pay_token=token)
+    if not order:
+        abort(404)
+    if request.method == "POST":
+        data = _api_post()
+        body = (data.get("body") or "").strip()
+        if not body:
+            return jsonify(ok=False, message="Please type a message."), 400
+        if rate_limited(f"msg:{token}:{request.remote_addr}", 12, 600):
+            return jsonify(ok=False, message="Too many messages. Please wait a few minutes."), 429
+        chat.post(order["order_id"], "customer", body)
+    return jsonify(ok=True, messages=[_msg_json(m) for m in chat.thread(order["order_id"], "customer")])
+
+
+def _admin_thread_json(order_id):
+    order = order_service.load_order(order_id)
+    if not order:
+        return None
+    return {
+        "order": {"id": order["order_id"], "code": order["order_code"], "customer": order["customer_name"],
+                  "phone": order["phone_e164"] or "", "status": order["order_status"],
+                  "total": order["total_fmt"], "items": order_service.items_text(order["items"]),
+                  "address": order["shipping_address"] or "",
+                  "track_url": url_for("track", token=order["pay_token"])},
+        "messages": [_msg_json(m) for m in chat.thread(order_id, "store")],
+    }
+
+
+def _inbox_json():
+    return [{"order_id": t["order_id"], "code": t["order_code"], "customer": t["customer_name"] or "",
+             "phone": t["phone_e164"] or "", "status": t["order_status"], "unread": int(t["unread"] or 0),
+             "customer_msgs": int(t["customer_msgs"] or 0), "last_body": t["last_body"],
+             "last_sender": t["last_sender"], "last_at": _iso(t["last_at"]),
+             "last_label": dt_filter(t["last_at"], "%d %b, %H:%M")} for t in chat.inbox()]
+
+
+@app.route("/admin/messages")
+def admin_messages():
+    require_admin()
+    open_id = _int(request.args.get("order"))
+    return render_template("admin/messages.html", active="messages",
+                           react_data={"threads": _inbox_json(), "open": open_id,
+                                       "statuses": STATUS_LABELS, "tones": STATUS_TONE})
+
+
+@app.get("/api/admin/messages")
+def api_admin_inbox():
+    _api_admin()
+    return jsonify(threads=_inbox_json(), unread=chat.unread_for_store())
+
+
+@app.route("/api/admin/messages/<int:order_id>", methods=["GET", "POST"])
+def api_admin_thread(order_id):
+    _api_admin()
+    if request.method == "POST":
+        data = _api_post()
+        if not (data.get("body") or "").strip():
+            return jsonify(ok=False, message="Please type a message."), 400
+        if not order_service.load_order(order_id):
+            abort(404)
+        chat.post(order_id, "store", data.get("body"))
+    thread = _admin_thread_json(order_id)
+    if not thread:
+        abort(404)
+    return jsonify(ok=True, unread=chat.unread_for_store(), **thread)
+
+
+# ------------------------------------------------------------------ reviews
+def _reviewable_items(order):
+    """Products of a delivered order the customer hasn't reviewed from this order yet."""
+    if order["order_status"] != "delivered" or not order.get("customer_id"):
+        return []
+    done = {r["product_id"] for r in _query("SELECT product_id FROM reviews WHERE order_id=%s", (order["order_id"],))}
+    seen, items = set(), []
+    for it in order["items"]:
+        if it["product_id"] and it["product_id"] not in done and it["product_id"] not in seen:
+            seen.add(it["product_id"])
+            items.append({"product_id": it["product_id"], "name": it["product_name"]})
+    return items
+
+
+@app.post("/track/<token>/review")
+def track_review(token):
+    order = _order_or_404(token)
+    pid = _int(request.form.get("product_id"))
+    rating = _int(request.form.get("rating"))
+    comment = re.sub(r"\s+", " ", request.form.get("comment") or "").strip()[:2000]
+    allowed = {i["product_id"] for i in _reviewable_items(order)}
+    if pid not in allowed:
+        flash("This item has already been reviewed, or the order is not delivered yet.", "info")
+    elif rating not in range(1, 6):
+        flash("Please choose a star rating.", "error")
+    else:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("INSERT INTO reviews (customer_id, product_id, rating, comment, order_id) VALUES (%s, %s, %s, %s, %s)",
+                    (order["customer_id"], pid, rating, comment, order["order_id"]))
+        conn.commit()
+        cur.close()
+        conn.close()
+        flash("Thank you for your review!", "success")
+    return redirect(url_for("track", token=token) + "#review")
+
+
+@app.get("/reviews")
+def reviews_page():
+    page = max(1, _int(request.args.get("page"), 1) or 1)
+    product = (request.args.get("product") or "").strip()[:255] or None
+    stars = _int(request.args.get("stars"))
+    data = catalog.all_reviews(product, stars, page)
+    return render_template("reviews.html", r=data, product=product, stars=stars,
+                           my_products=catalog.list_products(per_page=200)["items"] if current_customer() else [])
+
+
+@app.route("/admin/reviews")
+def admin_reviews():
+    require_admin()
+    show = request.args.get("show", "all")
+    where = {"hidden": "WHERE COALESCE(r.is_hidden,0)=1", "low": "WHERE r.rating <= 2"}.get(show, "")
+    rows = _query(f"""SELECT r.review_id, r.rating, r.comment, r.review_date, COALESCE(r.is_hidden,0) is_hidden,
+                             (r.order_id IS NOT NULL) verified, c.name, c.email, p.product_name, COALESCE(p.slug, p.product_id) AS slug
+                      FROM reviews r LEFT JOIN customers c ON c.customer_id = r.customer_id
+                      LEFT JOIN products p ON p.product_id = r.product_id
+                      {where} ORDER BY r.review_id DESC LIMIT 500""")
+    counts = _query("""SELECT COUNT(*) total, COALESCE(SUM(COALESCE(is_hidden,0)=1),0) hidden,
+                              COALESCE(SUM(rating<=2),0) low FROM reviews""", one=True)
+    return render_template("admin/reviews.html", reviews=rows, show=show, counts=counts, active="reviews")
+
+
+@app.post("/admin/reviews/<int:review_id>/<action>")
+def admin_review_action(review_id, action):
+    require_admin()
+    conn = get_db()
+    cur = conn.cursor()
+    if action == "hide":
+        cur.execute("UPDATE reviews SET is_hidden=1 WHERE review_id=%s", (review_id,))
+        msg = "Review hidden from the shop."
+    elif action == "show":
+        cur.execute("UPDATE reviews SET is_hidden=0 WHERE review_id=%s", (review_id,))
+        msg = "Review is visible again."
+    elif action == "delete":
+        cur.execute("DELETE FROM reviews WHERE review_id=%s", (review_id,))
+        msg = "Review deleted."
+    else:
+        cur.close()
+        conn.close()
+        abort(404)
+    conn.commit()
+    cur.close()
+    conn.close()
+    flash(msg, "success")
+    return redirect(request.referrer or url_for("admin_reviews"))
+
+
+# ------------------------------------------------------------------ demo data
+def _demo_counts():
+    import seed_demo
+    try:
+        return seed_demo.demo_counts()
+    except Exception:
+        return None
+
+
+@app.post("/admin/remove-demo")
+def admin_remove_demo():
+    require_admin()
+    import seed_demo
+    seed_demo.remove_demo()
+    flash("Demo customers, orders and reviews removed. Your products are kept.", "success")
+    return redirect(url_for("admin_dashboard"))
 
 
 @app.route("/admin/logout")

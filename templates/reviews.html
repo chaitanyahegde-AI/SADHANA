@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Customer reviews | {{ store_name }}{% endblock %}
+{% block content %}
+<div class="container page-head">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('home') }}">Home</a><span aria-hidden="true">/</span><span>Reviews</span></nav>
+  <h1 style="font-size:clamp(1.8rem,3vw,2.6rem)">What our customers say</h1>
+  <p class="muted">Real reviews from people who bought from us. <span class="verified"><i class="bi bi-patch-check-fill" aria-hidden="true"></i> Verified buyer</span> means it was written from their own order.</p>
+</div>
+<div class="container" style="padding-bottom:64px">
+  <div class="grid" style="grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:32px;align-items:start" data-reviews-grid>
+    <aside style="display:grid;gap:24px" class="reviews-side">
+      <div class="card card-pad">
+        <div class="center"><span class="stat-num">{{ '%.1f'|format(r.avg) }}</span>{{ ui.stars(r.avg) }}
+          <p class="small muted" style="margin:4px 0 16px">{{ r.count }} review{{ '' if r.count == 1 else 's' }}</p></div>
+        {% for star in (5,4,3,2,1) %}{% set n = r.dist[star] %}
+        <a class="rv-bar{% if stars == star %} on{% endif %}" href="{{ url_for('reviews_page', stars=None if stars == star else star, product=product) }}" aria-label="{{ star }} star reviews: {{ n }}">
+          <span>{{ star }} <i class="bi bi-star-fill" style="color:#D97706" aria-hidden="true"></i></span><div class="bar"><i style="width:{{ (n / r.count * 100) if r.count else 0 }}%"></i></div><span class="muted">{{ n }}</span></a>
+        {% endfor %}
+      </div>
+      {% if r.products %}
+      <div class="card card-pad">
+        <h3 style="font-size:1rem">By product</h3>
+        <a class="rv-prod{% if not product %} on{% endif %}" href="{{ url_for('reviews_page', stars=stars) }}">All products</a>
+        {% for p in r.products %}<a class="rv-prod{% if product == p.slug %} on{% endif %}" href="{{ url_for('reviews_page', product=p.slug, stars=stars) }}"><span>{{ p.product_name }}</span><span class="muted">{{ p.n }}</span></a>{% endfor %}
+      </div>
+      {% endif %}
+      <div class="card card-pad" id="write">
+        <h3 style="font-size:1rem">Write a review</h3>
+        {% if my_products %}
+        <form method="post" action="{{ url_for('add_review') }}">{{ ui.csrf() }}
+          <div class="field"><label for="rv-p">Product</label><select class="select" id="rv-p" name="product_id" required>{% for p in my_products %}<option value="{{ p.product_id }}">{{ p.name }}</option>{% endfor %}</select></div>
+          <fieldset style="border:0;padding:0;margin:0 0 12px"><legend class="label">Your rating</legend>
+            <div class="star-input">{% for i in (5,4,3,2,1) %}<input type="radio" id="rs{{ i }}" name="rating" value="{{ i }}" required><label for="rs{{ i }}" aria-label="{{ i }} star{{ 's' if i > 1 }}"><i class="bi bi-star-fill" aria-hidden="true"></i></label>{% endfor %}</div></fieldset>
+          <div class="field"><label for="rv-c">Your review</label><textarea class="input" id="rv-c" name="comment" maxlength="2000" placeholder="How did it taste? How did you use it?"></textarea></div>
+          <button class="btn btn-primary btn-block" type="submit">Post review</button>
+        </form>
+        {% else %}
+        <p class="small muted">Bought from us? Open your order page (the link after checkout, or My account) and rate your items once they are delivered. Or sign in to review any product.</p>
+        <a class="btn btn-outline btn-sm" href="{{ url_for('login', next=request.path) }}">Sign in</a>
+        {% endif %}
+      </div>
+    </aside>
+    <div>
+      {% if stars or product %}<p class="small" style="margin-top:0">Showing {{ r.total }} review{{ '' if r.total == 1 else 's' }}{% if stars %} with {{ stars }} star{{ 's' if stars > 1 }}{% endif %}. <a href="{{ url_for('reviews_page') }}">Clear filters</a></p>{% endif %}
+      {% for rv in r['items'] %}
+      <article class="card card-pad rv-card">
+        <div class="rv-head">
+          <a class="thumb thumb-sm" href="{{ url_for('product_detail', slug=rv.slug) }}" tabindex="-1" aria-hidden="true">{{ ui.photo(rv.image or ('products/' ~ rv.slug ~ '.jpg'), '') }}</a>
+          <div style="min-width:0"><a class="strong" href="{{ url_for('product_detail', slug=rv.slug) }}">{{ rv.product_name }}</a><br>{{ ui.stars(rv.rating) }}</div>
+        </div>
+        {% if rv.comment %}<p style="margin:12px 0 8px">{{ rv.comment }}</p>{% endif %}
+        <span class="small muted">{{ rv.name or 'Customer' }} &middot; {{ rv.review_date|dt }}{% if rv.verified %} &middot; <span class="verified"><i class="bi bi-patch-check-fill" aria-hidden="true"></i> Verified buyer</span>{% endif %}</span>
+      </article>
+      {% else %}
+      <div class="card empty"><i class="bi bi-star" aria-hidden="true"></i><h2 style="margin-top:12px;font-size:1.3rem">No reviews yet</h2><p class="muted">Be the first to share how you liked our honey.</p><a class="btn btn-primary" href="{{ url_for('products_page') }}">Shop honey</a></div>
+      {% endfor %}
+      {% if r.pages > 1 %}
+      <nav class="pager" aria-label="Review pages" style="display:flex;gap:8px;justify-content:center;margin-top:24px">
+        {% for n in range(1, r.pages + 1) %}<a class="btn btn-sm {{ 'btn-primary' if n == r.page else 'btn-ghost' }}" href="{{ url_for('reviews_page', page=n, stars=stars, product=product) }}" {% if n == r.page %}aria-current="page"{% endif %}>{{ n }}</a>{% endfor %}
+      </nav>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

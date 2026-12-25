@@ -54,7 +54,7 @@
     var customer = {
       name: f.name.value, dial_code: f.dial_code.value, phone: f.phone.value, email: f.email.value,
       address: f.address.value, city: f.city.value, state: f.state.value, postal_code: f.postal_code.value,
-      country: f.country.value, wa_consent: f.wa_consent.checked, lang: document.documentElement.lang || "en"
+      country: f.country.value, lang: document.documentElement.lang || "en"
     };
     btn.disabled = true; btn.textContent = "Placing order…";
     post("/checkout", { customer: customer, items: items, delivery: delivery() }).then(function (d) {

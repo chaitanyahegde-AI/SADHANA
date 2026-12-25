@@ -1,0 +1,23 @@
+{% extends "admin/_layout.html" %}
+{% block admin %}
+<div class="section-head" style="margin-bottom:12px"><h1 style="font-size:1.9rem;margin:0">Reviews</h1><a class="btn btn-sm btn-ghost" href="{{ url_for('reviews_page') }}">See the public page <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a></div>
+<nav class="tabs-pills" aria-label="Filter reviews">
+  <a href="{{ url_for('admin_reviews') }}" {% if show == 'all' %}aria-current="page"{% endif %}>All <span class="muted">{{ counts.total }}</span></a>
+  <a href="{{ url_for('admin_reviews', show='low') }}" {% if show == 'low' %}aria-current="page"{% endif %}>1-2 stars <span class="muted">{{ counts.low }}</span></a>
+  <a href="{{ url_for('admin_reviews', show='hidden') }}" {% if show == 'hidden' %}aria-current="page"{% endif %}>Hidden <span class="muted">{{ counts.hidden }}</span></a>
+</nav>
+<div class="card table-wrap"><table class="table">
+  <thead><tr><th scope="col">Review</th><th scope="col">Product</th><th scope="col">Customer</th><th scope="col">Date</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+  <tbody>{% for rv in reviews %}
+  <tr{% if rv.is_hidden %} style="opacity:.6"{% endif %}>
+    <td style="max-width:420px">{{ ui.stars(rv.rating) }}{% if rv.is_hidden %} <span class="badge b-neutral">Hidden</span>{% endif %}<br><span class="small">{{ rv.comment or '(no text)' }}</span></td>
+    <td class="small">{% if rv.slug %}<a href="{{ url_for('product_detail', slug=rv.slug) }}">{{ rv.product_name }}</a>{% else %}{{ rv.product_name or '-' }}{% endif %}</td>
+    <td class="small"><span class="strong">{{ rv.name or '-' }}</span>{% if rv.verified %}<br><span class="verified"><i class="bi bi-patch-check-fill" aria-hidden="true"></i> Verified buyer</span>{% endif %}<br><span class="muted">{{ rv.email or '' }}</span></td>
+    <td class="small">{{ rv.review_date|dt }}</td>
+    <td><div class="admin-actions">
+      <form method="post" action="{{ url_for('admin_review_action', review_id=rv.review_id, action='show' if rv.is_hidden else 'hide') }}">{{ ui.csrf() }}<button class="btn btn-sm btn-outline">{{ 'Show' if rv.is_hidden else 'Hide' }}</button></form>
+      <form method="post" action="{{ url_for('admin_review_action', review_id=rv.review_id, action='delete') }}" onsubmit="return confirm('Delete this review for good?')">{{ ui.csrf() }}<button class="btn btn-sm btn-ghost">Delete</button></form>
+    </div></td></tr>
+  {% else %}<tr><td colspan="5" class="muted">No reviews here.</td></tr>{% endfor %}</tbody></table></div>
+<p class="small muted" style="margin-top:8px">Hidden reviews stay saved but are not shown in the shop or counted in star ratings.</p>
+{% endblock %}

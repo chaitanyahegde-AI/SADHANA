@@ -13,7 +13,7 @@
       <h2 id="h-addr" style="font-size:1.25rem">Delivery address</h2>
       <div class="field"><label for="name">Full name</label><input class="input" id="name" name="name" autocomplete="name" required minlength="2" maxlength="100" value="{{ prefill.name }}"></div>
       <div class="row">
-        <div class="field"><label for="phone">WhatsApp number</label>
+        <div class="field"><label for="phone">Phone number</label>
           <div class="phone-group">
             <label class="sr-only" for="dial_code">Country code</label>
             <select class="select" id="dial_code" name="dial_code">{% for code, cname, dial in countries %}<option value="{{ dial }}" data-country="{{ code }}" {% if code == prefill.country %}selected{% endif %}>{{ code }} {{ dial }}</option>{% endfor %}</select>
@@ -41,8 +41,7 @@
       </div>
     </section>
 
-    <label class="consent" style="margin-top:24px"><input type="checkbox" id="wa_consent" name="wa_consent">
-      <span><b style="color:var(--ink)"><i class="bi bi-whatsapp" aria-hidden="true"></i> I agree to receive order updates on WhatsApp</b><br><span class="small">Your order confirmation, payment link and tracking, sent by {{ store_name }}. Reply STOP any time to opt out.</span></span></label>
+    <p class="small muted" style="margin-top:24px"><i class="bi bi-chat-dots" aria-hidden="true"></i> After you place the order you get a private order page with the payment options, tracking and a message box to talk to us. Bookmark it, or find it under My account.</p>
   </div>
 
   <aside class="card card-pad sticky" aria-label="Order summary">

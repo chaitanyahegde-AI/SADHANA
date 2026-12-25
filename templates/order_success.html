@@ -6,7 +6,7 @@
   <h1 style="font-size:clamp(1.8rem,3vw,2.6rem)">Thank you, {{ order.customer_name.split(' ')[0] }}</h1>
   <p class="lead">Your order is placed. Keep this number for any questions.</p>
   <p><span class="order-no">{{ order.order_code }}</span></p>
-  {% if order.wa_consent %}<p class="muted"><i class="bi bi-whatsapp" aria-hidden="true"></i> We have sent the confirmation and payment link to {{ order.phone_e164 }} on WhatsApp.</p>{% endif %}
+  <p class="muted"><i class="bi bi-chat-dots" aria-hidden="true"></i> Your order page has the payment options, live status and a message box to reach us. <b>Bookmark it</b> so you can come back any time.</p>
   <div class="card card-pad" style="text-align:left;margin:32px 0">
     {% for it in order['items'] %}<div class="sum-row"><span>{{ it.product_name }} &times; {{ it.quantity }}</span><span class="num">{{ fmt(it.price_per_unit * it.quantity) }}</span></div>{% endfor %}
     <div class="sum-row"><span>Delivery</span><span class="num">{{ 'Free' if not order.shipping_fee else fmt(order.shipping_fee) }}</span></div>
@@ -16,7 +16,7 @@
   </div>
   <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
     {% if order.order_status == 'pending_payment' %}<a class="btn btn-primary btn-lg" href="{{ url_for('pay_page', token=order.pay_token) }}">Pay {{ order.total_fmt }} now <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
-    <a class="btn btn-outline btn-lg" href="{{ url_for('track', token=order.pay_token) }}">Track order</a>
+    <a class="btn btn-outline btn-lg" href="{{ url_for('track', token=order.pay_token) }}#messages">Order page and messages</a>
   </div>
 </div>
 {% endblock %}

@@ -95,9 +95,7 @@ def create_env():
         "PUBLIC_BASE_URL": "http://localhost:5000",
         "ADMIN_PASSWORD": easy_password(),
         "DB_PASSWORD": password,
-        "WA_VERIFY_TOKEN": secrets.token_urlsafe(16),
         # Filled in later by you (see the notes in .env); empty = safe defaults.
-        "OWNER_NUMBER": "",
         "UPI_VPA": "",
     }
     with open(os.path.join(HERE, ".env.example"), encoding="utf-8") as fh:
@@ -173,7 +171,7 @@ def connect_mysql():
 
 
 def seed_products(conn):
-    """Fill an empty shop with demo products, reviews and orders (remove with --remove-demo)."""
+    """Fill an empty shop with starter categories and products (no fake customers or orders)."""
     import seed_demo
     cur = conn.cursor()
     cur.execute("SELECT COUNT(*) FROM products")
@@ -252,18 +250,14 @@ def start_server(phone=False):
     url = f"http://localhost:{config.PORT}"
     say("")
     say("=" * 60)
-    say(f"  Sadhana Honey is running:  {url}/products")
+    say(f"  Sadhana Honey is running:  {url}/")
     say(f"  Admin page:                {url}/admin")
     if config.ADMIN_PASSWORD:
         say(f"  Admin username:            {config.ADMIN_USERNAME}")
         say(f"  Admin password:            {config.ADMIN_PASSWORD}")
     else:
         say("  Admin login is OFF: run  START_SADHANA.bat --reset-admin  to make a password.")
-    if config.WA_DRY_RUN:
-        say("  WhatsApp: TEST MODE - messages are printed here, not sent.")
-        say("            Fill WA_TOKEN, WA_PHONE_ID, OWNER_NUMBER in .env to send for real.")
-    else:
-        say(f"  WhatsApp: LIVE - owner alerts go to {config.OWNER_NUMBER or '(OWNER_NUMBER not set!)'}")
+    say("  Customer messages:         Admin page > Messages")
     if not config.UPI_VPA:
         say("  UPI: set UPI_VPA in .env to show the UPI pay button / QR.")
     if phone:
@@ -275,7 +269,7 @@ def start_server(phone=False):
     say("  Close this window (or press Ctrl+C) to stop the store.")
     say("=" * 60)
     if not os.environ.get("SADHANA_NO_BROWSER"):
-        threading.Timer(1.5, lambda: webbrowser.open(f"{url}/products")).start()
+        threading.Timer(1.5, lambda: webbrowser.open(f"{url}/")).start()
     app.run(host="0.0.0.0" if phone else "127.0.0.1", port=config.PORT, debug=False)
 
 

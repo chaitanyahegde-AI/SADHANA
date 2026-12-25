@@ -33,8 +33,6 @@ REQUIRED_COLUMNS = {
         "phone_e164": "VARCHAR(20) NULL",
         "country": "CHAR(2) NULL",
         "preferred_lang": "VARCHAR(10) NOT NULL DEFAULT 'en'",
-        "wa_opt_in": "TINYINT(1) NOT NULL DEFAULT 0",
-        "wa_opt_in_at": "DATETIME NULL",
         "created_at": "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP",
     },
     "orders": {
@@ -55,7 +53,6 @@ REQUIRED_COLUMNS = {
         "customer_payment_ref": "VARCHAR(100) NULL",
         "provider_session_id": "VARCHAR(255) NULL",
         "delivery_option": "VARCHAR(20) NOT NULL DEFAULT 'standard'",
-        "wa_consent": "TINYINT(1) NOT NULL DEFAULT 0",
         "preferred_lang": "VARCHAR(10) NOT NULL DEFAULT 'en'",
         "courier": "VARCHAR(100) NULL",
         "tracking_url": "VARCHAR(500) NULL",
@@ -66,6 +63,10 @@ REQUIRED_COLUMNS = {
     },
     "order_items": {
         "product_name": "VARCHAR(255) NULL",
+    },
+    "reviews": {
+        "order_id": "INT NULL",
+        "is_hidden": "TINYINT(1) NOT NULL DEFAULT 0",
     },
     "payments": {
         "currency": "CHAR(3) NOT NULL DEFAULT 'INR'",

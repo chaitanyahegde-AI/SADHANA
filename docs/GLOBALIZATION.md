@@ -15,9 +15,9 @@ This guide covers what you do around it, in the order to do it.
 ### Why not Netlify?
 Netlify serves **files** (HTML/CSS/JS) from a CDN. There's no always-on Python process and
 no MySQL. This site needs:
-* a **Python server** running Flask (to compute totals, save orders, call WhatsApp),
+* a **Python server** running Flask (to compute totals, save orders, keep customer messages),
 * a **MySQL database** that keeps orders permanently,
-* a public **HTTPS URL** so Meta and Stripe can call your webhooks.
+* a public **HTTPS URL** so customers can open their order page and Stripe can call your webhook.
 
 ### Step A1: Pick a host (any one)
 | Option | Good for | Notes |
@@ -98,14 +98,11 @@ then Singapore, then the US/UK once the FDA/UK paperwork is sorted.
 * Customers pay to your `UPI_VPA` from the pay page (button on mobile, QR on desktop).
   The money goes straight to your bank with zero fees.
 * You confirm payment in **/admin/orders → Mark paid** (the customer's UTR is shown there).
-  This sends the "Payment received ✅" WhatsApp to the customer and an alert to you.
+  This posts "Payment received" on the customer's order page.
 * **Use a merchant (business) UPI ID**, not a personal one. Several UPI apps block or warn on
   pre-filled-amount payment links to personal VPAs, and banks can flag business receipts into a
   personal account. Get a merchant VPA from your bank's merchant QR, or from PhonePe Business, Paytm for
   Business or BharatPe.
-* Later upgrade: the WhatsApp **Payments API (India)** lets customers pay inside WhatsApp
-  through a UPI-enabled payment configuration. It needs a payment gateway partner configured in WhatsApp Manager.
-  The current pay-page flow works without it.
 
 ### International: Stripe or PayPal (both built; switch with `INTL_PROVIDER`)
 * **Stripe** is **invite-only for Indian businesses** (since May 2024), and new Indian
@@ -124,8 +121,8 @@ then Singapore, then the US/UK once the FDA/UK paperwork is sorted.
      `https://api-m.paypal.com`.
   3. No webhook is needed: the app captures the payment when the customer returns from PayPal
      and checks the amount and currency before marking the order paid.
-* Either way the customer flow is the same: WhatsApp "Pay Now" → `/pay/<token>` →
-  card/PayPal → order marked paid → WhatsApp receipt.
+* Either way the customer flow is the same: order page "Pay now" → `/pay/<token>` →
+  card/PayPal → order marked paid → receipt posted on the order page.
 
 ---
 
@@ -157,25 +154,16 @@ then Singapore, then the US/UK once the FDA/UK paperwork is sorted.
 5. Packing honey: leak-proof sealed jars, a tamper seal, bubble wrap and an inner plastic bag. Couriers
    reject leaking parcels. Declare it correctly ("natural honey", HS code 0409) on the invoice.
 6. When shipped, use **/admin/orders → Mark shipped** with the courier name and tracking URL.
-   The customer gets the `order_shipped` WhatsApp with a "Track Order" button.
+   The courier and tracking link are posted on the customer's order page.
 7. Later: automate step 6 with the Shiprocket/DHL API (create shipment → get AWB → save
    tracking URL → call `orders.mark_shipped`). The admin flow is the manual version of that.
-
-## Part F: WhatsApp in more languages
-1. Add translations to the 3 customer templates in WhatsApp Manager (texts in
-   `docs/WHATSAPP_SETUP.md` §8: Hindi and Arabic ready).
-2. When approved, set `WA_TEMPLATE_LANGS=en,hi,ar`.
-3. The checkout sends the browser language. The app uses it if it's in that list and falls back
-   to English otherwise, including automatically if Meta rejects a translation.
-4. WhatsApp message prices differ by recipient country, so check Meta's rate card for UAE/US/UK.
 
 ## Part G: Legal & compliance pages (templates already in the site)
 * `/privacy`, `/terms`, `/refund-policy`, `/shipping-policy` exist, linked from checkout.
   Fill every `[PLACEHOLDER]` and **have a lawyer review them** before launch.
-* **WhatsApp consent records**: every opt-in is stored in `whatsapp_consents` (time, phone,
-  IP, browser, exact checkbox text). A customer replying **STOP** is recorded as an opt-out and
-  no further customer messages are sent. This is what Meta's policy, India's DPDP Act and
-  GDPR (EU/UK customers) expect you to be able to show.
+* **Customer messages** are stored with each order (`messages` table) and visible only to the
+  customer (via their private order link) and your admin login. Delete old ones on request
+  (India's DPDP Act, GDPR for EU/UK customers).
 * If you add Google Analytics/Meta Pixel later, EU/UK visitors need a cookie-consent banner.
 * **Foreign consumer taxes** (ask your CA):
   * **UK**: overseas sellers shipping goods ≤ £135 direct to UK consumers must register for
@@ -188,8 +176,8 @@ then Singapore, then the US/UK once the FDA/UK paperwork is sorted.
 ## Part H: Launch order (checklist)
 
 1. [ ] Part A: site live on your domain over HTTPS, old secrets rotated
-2. [ ] Phase 1 live in India: owner alerts working (WHATSAPP_SETUP.md §1-7)
-3. [ ] Phase 2 live in India: UPI + Mark paid + shipped messages
+2. [ ] Orders live in India: order page messages working both ways
+3. [ ] Payments live in India: UPI + Mark paid + shipped/delivered updates
 4. [ ] Part B paperwork done: GST, IEC, LUT, FSSAI/EIC/APEDA as advised, courier account
 5. [ ] Choose 1-2 countries and confirm honey import rules with the courier
 6. [ ] Real shipping rates in `shipping_rates`, real weights in `products.weight_grams`

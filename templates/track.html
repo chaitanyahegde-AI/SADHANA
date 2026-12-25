@@ -30,5 +30,36 @@
       {% if order.order_status == 'pending_payment' %}<a class="btn btn-primary btn-block" style="margin-top:16px" href="{{ url_for('pay_page', token=order.pay_token) }}">Pay now</a>{% endif %}
     </div>
   </div>
+
+  <section class="card card-pad" id="messages" style="margin-top:24px" aria-labelledby="h-msg">
+    <h2 id="h-msg" style="font-size:1.3rem"><i class="bi bi-chat-dots" aria-hidden="true"></i> Messages</h2>
+    <p class="small muted">Order updates from {{ store_name }} appear here. Questions about delivery, payment or a damaged bottle? Write to us below.</p>
+    <div data-react="chat" data-csrf="{{ csrf_token() }}">
+      <div class="chat-list">{% for m in react_data.messages %}
+        <div class="chat-msg chat-{{ m.sender }}"><div class="chat-bubble">{{ m.body }}</div><span class="chat-meta">{{ m.at_label }}</span></div>
+      {% else %}<p class="muted">No messages yet.</p>{% endfor %}</div>
+      <noscript><p class="small muted">Turn on JavaScript to send a message.</p></noscript>
+    </div><script type="application/json" data-react-data>{{ react_data|tojson }}</script>
+  </section>
+
+  {% if reviewable %}
+  <section class="card card-pad" id="review" style="margin-top:24px" aria-labelledby="h-rev">
+    <h2 id="h-rev" style="font-size:1.3rem"><i class="bi bi-star" aria-hidden="true"></i> How was it?</h2>
+    <p class="small muted">Your review shows on the shop with a <b>Verified buyer</b> badge.</p>
+    {% for it in reviewable %}
+    <form method="post" action="{{ url_for('track_review', token=order.pay_token) }}" class="review-form">{{ ui.csrf() }}
+      <input type="hidden" name="product_id" value="{{ it.product_id }}">
+      <b style="color:var(--ink)">{{ it.name }}</b>
+      <fieldset style="border:0;padding:0;margin:6px 0 10px"><legend class="sr-only">Your rating for {{ it.name }}</legend>
+        <div class="star-input">{% for i in (5,4,3,2,1) %}<input type="radio" id="r{{ it.product_id }}s{{ i }}" name="rating" value="{{ i }}" required><label for="r{{ it.product_id }}s{{ i }}" aria-label="{{ i }} star{{ 's' if i > 1 }}"><i class="bi bi-star-fill" aria-hidden="true"></i></label>{% endfor %}</div>
+      </fieldset>
+      <label class="sr-only" for="c{{ it.product_id }}">Your review of {{ it.name }}</label>
+      <textarea class="input" id="c{{ it.product_id }}" name="comment" maxlength="2000" placeholder="How did it taste? How did you use it?" style="min-height:72px"></textarea>
+      <button class="btn btn-primary btn-sm" type="submit" style="margin-top:8px">Post review</button>
+    </form>
+    {% endfor %}
+  </section>
+  {% endif %}
 </div>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='react/sadhana-react.js') }}" defer></script>{% endblock %}

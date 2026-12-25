@@ -156,7 +156,7 @@ export default function Orders({ initial }) {
                 <td><span className="strong">{o.code}</span><br /><span className="small muted">{o.created_label}</span>
                   {o.express && <><br /><span className="badge b-blue">Express</span></>}</td>
                 <td><span className="strong">{o.customer}</span><br /><span className="small">{o.phone}</span><br /><span className="small muted">{o.address}</span></td>
-                <td className="small">{o.items}{o.last_wa && <><br /><span className="muted"><i className="bi bi-whatsapp" aria-hidden="true" /> {o.last_wa}</span></>}</td>
+                <td className="small">{o.items}<br /><a href={"/admin/messages?order=" + o.id}><i className="bi bi-chat-dots" aria-hidden="true" /> Messages{o.unread ? " (" + o.unread + " new)" : ""}</a></td>
                 <td className="num strong">{o.total}{o.method && <><br /><span className="small muted">{o.method}</span></>}</td>
                 <td><Badge status={o.status} labels={labels} tones={tones} />
                   {o.ref && o.status === "pending_payment" && <><br /><span className="small">UTR {o.ref}</span></>}

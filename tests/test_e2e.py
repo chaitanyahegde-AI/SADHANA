@@ -1,5 +1,5 @@
 """End-to-end tests against a real MySQL/MariaDB database and a local fake of the
-Meta Graph API (and PayPal API). Nothing is sent to the internet.
+PayPal API. Nothing is sent to the internet.
 
     TEST_DB_PASSWORD=... pytest -q tests/
 
@@ -36,8 +36,6 @@ import migrate  # noqa: E402
 # ---------------------------------------------------------------- fake Meta / PayPal API
 class FakeAPI(BaseHTTPRequestHandler):
     requests = []          # every JSON body received
-    mode = "ok"            # ok | http500 | template_missing_hi
-    counter = 0
     paypal_amount = {}
 
     def log_message(self, *a):
@@ -66,18 +64,7 @@ class FakeAPI(BaseHTTPRequestHandler):
             return self._json(201, {"id": "PPORDER1", "status": "COMPLETED", "purchase_units": [
                 {"payments": {"captures": [{"id": "CAPTURE1", "amount": amt}]}}]})
 
-        body = json.loads(raw)                                     # WhatsApp send
-        body["_auth"] = self.headers.get("Authorization")
-        body["_path"] = self.path
-        FakeAPI.requests.append(body)
-        if FakeAPI.mode == "http500":
-            return self._json(500, {"error": {"message": "boom"}})
-        if FakeAPI.mode == "template_missing_hi" and body["template"]["language"]["code"] == "hi":
-            return self._json(404, {"error": {"code": 132001, "message": "Template name does not exist in the translation"}})
-        FakeAPI.counter += 1
-        return self._json(200, {"messaging_product": "whatsapp",
-                                "contacts": [{"input": body["to"], "wa_id": body["to"]}],
-                                "messages": [{"id": f"wamid.TEST{FakeAPI.counter}"}]})
+        return self._json(404, {"error": "unknown path"})
 
 
 @pytest.fixture(scope="session")
@@ -108,20 +95,11 @@ def database():
 
 @pytest.fixture()
 def app_client(fake_api, database, monkeypatch):
-    monkeypatch.setattr(config, "WA_DRY_RUN", False)
-    monkeypatch.setattr(config, "WA_TOKEN", "test-token")
-    monkeypatch.setattr(config, "WA_PHONE_ID", "1234567890")
-    monkeypatch.setattr(config, "WA_GRAPH_URL", fake_api)
-    monkeypatch.setattr(config, "OWNER_NUMBER", "+919900000001")
-    monkeypatch.setattr(config, "WA_VERIFY_TOKEN", "verify-me")
-    monkeypatch.setattr(config, "WA_APP_SECRET", "app-secret")
     monkeypatch.setattr(config, "UPI_VPA", "sadhana@okhdfcbank")
     monkeypatch.setattr(config, "STRIPE_WEBHOOK_SECRET", "whsec_test")
     monkeypatch.setattr(config, "ADMIN_PASSWORD", "admin-pw")
     monkeypatch.setattr(config, "CHECKOUT_RATE_LIMIT", 1000)
-    monkeypatch.setattr(config, "WA_TEMPLATE_LANGS", ["en"])
     FakeAPI.requests.clear()
-    FakeAPI.mode = "ok"
     import app as app_module
     app_module.app.config["TESTING"] = True
     with app_module.app.test_client() as client:
@@ -143,7 +121,7 @@ def db_one(sql, params=()):
 def order_payload(**overrides):
     customer = {"name": "Asha Rao", "dial_code": "+91", "phone": "98450 12345", "email": "",
                 "address": "12 MG Road, Indiranagar", "city": "Bengaluru", "state": "Karnataka",
-                "postal_code": "560038", "country": "IN", "wa_consent": True, "lang": "en"}
+                "postal_code": "560038", "country": "IN", "lang": "en"}
     customer.update(overrides.pop("customer", {}))
     body = {"customer": customer, "items": [{"product_id": 1, "qty": 2}, {"product_id": 2, "qty": 1}],
             # A malicious client total that must be ignored:
@@ -152,12 +130,23 @@ def order_payload(**overrides):
     return body
 
 
-def wa_sent(template):
-    return [r for r in FakeAPI.requests if r.get("template", {}).get("name") == template]
+H = {"X-CSRF-Token": "csrf-ok"}
 
 
-def params_of(msg):
-    return [p["text"] for p in msg["template"]["components"][0]["parameters"]]
+def msgs(order_id):
+    """The order's message thread, oldest first."""
+    conn = mysql.connector.connect(host=config.DB_HOST, user=config.DB_USER, password=config.DB_PASSWORD,
+                                   database=config.DB_NAME)
+    cur = conn.cursor(dictionary=True)
+    cur.execute("SELECT * FROM messages WHERE order_id=%s ORDER BY id", (order_id,))
+    rows = cur.fetchall()
+    cur.close()
+    conn.close()
+    return rows
+
+
+def auto_with(order_id, text):
+    return [m for m in msgs(order_id) if m["is_auto"] and text in m["body"]]
 
 
 def place(client, **overrides):
@@ -166,8 +155,8 @@ def place(client, **overrides):
 
 
 # =============================================================== PHASE 1
-def test_phase1_checkout_saves_order_with_server_total_and_alerts_owner(app_client):
-    res, data = place(app_client, customer={"wa_consent": False})
+def test_phase1_checkout_saves_order_with_server_total_and_posts_first_message(app_client):
+    res, data = place(app_client)
     assert res.status_code == 201, data
     assert re.fullmatch(r"SAD\d{4,}", data["order_id"])
 
@@ -180,35 +169,11 @@ def test_phase1_checkout_saves_order_with_server_total_and_alerts_owner(app_clie
     assert order["currency"] == "INR"
     assert db_one("SELECT COUNT(*) n FROM order_items WHERE order_id=%s", (order["order_id"],))["n"] == 2
 
-    [owner_msg] = wa_sent("new_order")
-    assert owner_msg["to"] == "919900000001"
-    assert owner_msg["_auth"] == "Bearer test-token"
-    assert owner_msg["_path"] == "/v21.0/1234567890/messages"
-    p = params_of(owner_msg)
-    assert p[0] == data["order_id"] and p[1] == "Asha Rao" and p[2] == "+919845012345"
-    assert p[3] == "Wild Forest Honey 500g x2, Ondu Hejje Honey 250g x1"
-    assert p[4] == "₹1,511.85"
-    assert "\n" not in p[5] and "Bengaluru" in p[5]
-    assert not wa_sent("order_confirmation")  # no consent -> nothing to the customer
-
-    log = db_one("SELECT * FROM whatsapp_messages WHERE order_id=%s", (order["order_id"],))
-    assert log["status"] == "accepted" and log["wamid"].startswith("wamid.")
-
-
-def test_phase1_order_is_saved_even_if_whatsapp_fails(app_client):
-    FakeAPI.mode = "http500"
-    res, data = place(app_client)
-    assert res.status_code == 201
-    order = db_one("SELECT * FROM orders WHERE order_code=%s", (data["order_id"],))
-    assert order is not None
-    err = db_one("SELECT * FROM whatsapp_messages WHERE order_id=%s AND template='new_order'", (order["order_id"],))
-    assert err["status"] == "error" and "500" in err["error"]
-
-
-def test_phase1_order_is_saved_if_whatsapp_unreachable(app_client, monkeypatch):
-    monkeypatch.setattr(config, "WA_GRAPH_URL", "http://127.0.0.1:9")  # nothing listens there
-    res, data = place(app_client)
-    assert res.status_code == 201 and data["ok"]
+    assert "whatsapp_sent" not in data
+    [first] = msgs(order["order_id"])
+    assert first["sender"] == "store" and first["is_auto"] and first["read_by_store"] and not first["read_by_customer"]
+    assert data["order_id"] in first["body"] and "₹1,511.85" in first["body"]
+    assert "Wild Forest Honey 500g x2, Ondu Hejje Honey 250g x1" in first["body"] and "Pay now" in first["body"]
 
 
 @pytest.mark.parametrize("override, message", [
@@ -239,24 +204,47 @@ def test_phase1_checkout_page_renders(app_client):
     with app_client.session_transaction() as s:
         s["cart"] = [{"product_id": 1, "qty": 2}]
     html = app_client.get("/checkout").get_data(as_text=True)
-    assert "I agree to receive order updates on WhatsApp" in html
+    assert "whatsapp" not in html.lower() and "Phone number" in html
     assert "razorpay" not in html.lower()
-    assert "WA_TOKEN" not in html and "test-token" not in html
 
 
 # =============================================================== PHASE 2
-def test_phase2_customer_gets_confirmation_with_pay_button(app_client):
-    res, data = place(app_client)
+def test_phase2_order_page_messages_both_ways(app_client):
+    _, data = place(app_client)
     order = db_one("SELECT * FROM orders WHERE order_code=%s", (data["order_id"],))
-    [msg] = wa_sent("order_confirmation")
-    assert msg["to"] == "919845012345"
-    assert params_of(msg) == ["Asha Rao", data["order_id"],
-                              "Wild Forest Honey 500g x2, Ondu Hejje Honey 250g x1", "₹1,511.85"]
-    button = msg["template"]["components"][1]
-    assert button["sub_type"] == "url" and button["parameters"][0]["text"] == order["pay_token"]
-    assert data["whatsapp_sent"] is True
-    consent = db_one("SELECT * FROM whatsapp_consents WHERE phone_e164='+919845012345' ORDER BY id DESC")
-    assert consent["consent"] == 1 and consent["source"] == "checkout"
+    token, oid = order["pay_token"], order["order_id"]
+    html = app_client.get(f"/track/{token}").get_data(as_text=True)
+    assert 'data-react="chat"' in html and data["order_id"] in html and "Messages" in html
+    assert msgs(oid)[0]["read_by_customer"] == 1          # opening the page marks updates read
+
+    with app_client.session_transaction() as s:
+        s["csrf"] = "csrf-ok"
+    api = f"/api/track/{token}/messages"
+    assert app_client.post(api, json={"body": "Hi"}).status_code == 400                  # no CSRF token
+    assert app_client.post(api, json={"body": "  "}, headers=H).status_code == 400
+    assert app_client.get("/api/track/not-a-token/messages").status_code == 404
+    res = app_client.post(api, json={"body": "Can you deliver on Saturday?"}, headers=H).get_json()
+    assert res["ok"] and res["messages"][-1]["sender"] == "customer"
+    assert msgs(oid)[-1]["read_by_store"] == 0
+
+    admin_login(app_client)
+    inbox = app_client.get("/api/admin/messages").get_json()
+    t = next(t for t in inbox["threads"] if t["order_id"] == oid)
+    assert t["unread"] == 1 and t["last_body"] == "Can you deliver on Saturday?" and inbox["unread"] >= 1
+    assert "nav-count" in app_client.get("/admin/orders").get_data(as_text=True)          # badge in the side nav
+    thread = app_client.get(f"/api/admin/messages/{oid}").get_json()
+    assert thread["order"]["code"] == data["order_id"] and len(thread["messages"]) == 2
+    assert msgs(oid)[-1]["read_by_store"] == 1
+    assert app_client.post(f"/api/admin/messages/{oid}", json={"body": "Yes, Saturday works."}).status_code == 400
+    res = app_client.post(f"/api/admin/messages/{oid}", json={"body": "Yes, Saturday works."}, headers=H).get_json()
+    assert res["messages"][-1]["body"] == "Yes, Saturday works."
+    assert app_client.get(api).get_json()["messages"][-1]["sender"] == "store"
+    assert "Yes, Saturday works." in app_client.get("/admin/messages").get_data(as_text=True)
+
+    with app_client.session_transaction() as s:
+        s.pop("admin")
+    assert app_client.get("/api/admin/messages").status_code == 401
+    assert app_client.post(f"/api/admin/messages/{oid}", json={"body": "x"}, headers=H).status_code == 401
 
 
 def test_phase2_upi_pay_page(app_client):
@@ -271,6 +259,8 @@ def test_phase2_upi_pay_page(app_client):
     assert app_client.post(f"/pay/{token}/utr", data={"utr": "412345678901"}).status_code == 400  # no CSRF token
     app_client.post(f"/pay/{token}/utr", data={"utr": "412345678901", "csrf": "csrf-ok"})
     assert db_one("SELECT customer_payment_ref r FROM orders WHERE pay_token=%s", (token,))["r"] == "412345678901"
+    oid = db_one("SELECT order_id FROM orders WHERE pay_token=%s", (token,))["order_id"]
+    assert "412345678901" in msgs(oid)[-1]["body"] and msgs(oid)[-1]["sender"] == "customer"
 
 
 def admin_login(client):
@@ -295,10 +285,8 @@ def test_phase2_admin_mark_paid_is_idempotent(app_client):
     paid = db_one("SELECT * FROM orders WHERE order_id=%s", (order["order_id"],))
     assert paid["order_status"] == "paid" and paid["payment_ref"] == "UTR123" and paid["paid_at"]
     assert db_one("SELECT COUNT(*) n FROM payments WHERE order_id=%s", (order["order_id"],))["n"] == 1
-    assert len(wa_sent("payment_received")) == 1
-    assert params_of(wa_sent("payment_received")[0]) == ["Asha Rao", "₹1,511.85", data["order_id"]]
-    [owner] = wa_sent("owner_payment_alert")
-    assert owner["to"] == "919900000001" and params_of(owner)[2] == "UPI"
+    [receipt] = auto_with(order["order_id"], "received")   # double click -> still one receipt
+    assert "₹1,511.85" in receipt["body"] and "UPI" in receipt["body"]
 
     page = app_client.get("/admin/orders").get_data(as_text=True)
     assert data["order_id"] in page and "Mark shipped" in page
@@ -311,13 +299,14 @@ def test_phase2_mark_shipped_sends_tracking(app_client):
     oid = order["order_id"]
     app_client.post(f"/admin/orders/{oid}/mark_shipped",
                     data={"courier": "DHL", "tracking_url": "https://dhl.test/123", "csrf": "csrf-ok"})
-    assert not wa_sent("order_shipped")  # must be paid first
+    assert not auto_with(oid, "shipped")  # must be paid first
     app_client.post(f"/admin/orders/{oid}/mark_paid", data={"method": "upi", "csrf": "csrf-ok"})
     app_client.post(f"/admin/orders/{oid}/mark_shipped",
                     data={"courier": "DHL", "tracking_url": "https://dhl.test/123", "csrf": "csrf-ok"})
-    [msg] = wa_sent("order_shipped")
-    assert params_of(msg) == ["Asha Rao", data["order_id"], "DHL"]
-    assert msg["template"]["components"][1]["parameters"][0]["text"] == order["pay_token"]
+    [msg] = auto_with(oid, "has shipped")
+    assert "DHL" in msg["body"] and "https://dhl.test/123" in msg["body"]
+    app_client.post(f"/admin/orders/{oid}/mark_delivered", data={"csrf": "csrf-ok"})
+    assert auto_with(oid, "is delivered")
     res = app_client.get(f"/track/{order['pay_token']}")
     html = res.get_data(as_text=True)
     assert res.status_code == 200 and 'href="https://dhl.test/123"' in html and "Shipped" in html
@@ -356,8 +345,8 @@ def test_phase2_stripe_webhook_marks_paid(app_client):
         assert res.status_code == 200
     paid = db_one("SELECT * FROM orders WHERE order_id=%s", (order["order_id"],))
     assert paid["order_status"] == "paid" and paid["payment_method"] == "stripe" and paid["payment_ref"] == "pi_123"
-    assert len(wa_sent("payment_received")) == 1 and len(wa_sent("owner_payment_alert")) == 1
-    assert params_of(wa_sent("payment_received")[0])[1].startswith("$")
+    [receipt] = auto_with(order["order_id"], "received")
+    assert "$" in receipt["body"] and "card" in receipt["body"]
 
 
 def test_phase2_stripe_start_redirects(app_client, monkeypatch):
@@ -396,48 +385,10 @@ def test_phase2_paypal_flow(app_client, monkeypatch, fake_api):
     assert paid["order_status"] == "paid" and paid["payment_ref"] == "CAPTURE1"
 
 
-def meta_sig(body):
-    return "sha256=" + hmac.new(b"app-secret", body, hashlib.sha256).hexdigest()
-
-
-def test_phase2_whatsapp_webhook_verify_status_and_stop(app_client):
-    ok = app_client.get("/webhook/whatsapp?hub.mode=subscribe&hub.verify_token=verify-me&hub.challenge=12345")
-    assert ok.status_code == 200 and ok.get_data(as_text=True) == "12345"
-    assert app_client.get("/webhook/whatsapp?hub.mode=subscribe&hub.verify_token=nope&hub.challenge=1").status_code == 403
-
-    _, data = place(app_client)
-    wamid = wa_sent("order_confirmation")[-1] and \
-        db_one("SELECT wamid FROM whatsapp_messages WHERE template='order_confirmation' ORDER BY id DESC")["wamid"]
-
-    def post(payload):
-        body = json.dumps(payload).encode()
-        return app_client.post("/webhook/whatsapp", data=body, content_type="application/json",
-                               headers={"X-Hub-Signature-256": meta_sig(body)})
-
-    def statuses(*items):
-        return {"object": "whatsapp_business_account", "entry": [{"id": "1", "changes": [
-            {"field": "messages", "value": {"messaging_product": "whatsapp", "statuses": list(items)}}]}]}
-
-    assert post(statuses({"id": wamid, "status": "delivered", "recipient_id": "919845012345"})).status_code == 200
-    assert post(statuses({"id": wamid, "status": "read"})).status_code == 200
-    post(statuses({"id": wamid, "status": "delivered"}))  # late, out-of-order event must not downgrade
-    assert db_one("SELECT status FROM whatsapp_messages WHERE wamid=%s", (wamid,))["status"] == "read"
-
-    body = b'{"entry": []}'
-    assert app_client.post("/webhook/whatsapp", data=body, content_type="application/json",
-                           headers={"X-Hub-Signature-256": "sha256=bad"}).status_code == 403
-
-    # Customer replies STOP -> opted out -> no more customer messages, owner still notified.
-    post({"object": "whatsapp_business_account", "entry": [{"id": "1", "changes": [{"field": "messages", "value": {
-        "messaging_product": "whatsapp", "messages": [
-            {"from": "919845012345", "id": "wamid.IN1", "type": "text", "text": {"body": "stop"}}]}}]}]})
-    assert db_one("SELECT wa_opt_in FROM customers WHERE phone_e164='+919845012345'")["wa_opt_in"] == 0
-    order = db_one("SELECT * FROM orders WHERE order_code=%s", (data["order_id"],))
-    before = len(wa_sent("payment_received"))
-    admin_login(app_client)
-    app_client.post(f"/admin/orders/{order['order_id']}/mark_paid", data={"method": "upi", "csrf": "csrf-ok"})
-    assert len(wa_sent("payment_received")) == before
-    assert wa_sent("owner_payment_alert")
+def test_whatsapp_is_gone(app_client):
+    assert app_client.get("/webhook/whatsapp?hub.mode=subscribe").status_code == 404
+    for url in ["/", "/checkout", "/privacy", "/refund-policy"]:
+        assert "whatsapp" not in app_client.get(url).get_data(as_text=True).lower(), url
 
 
 # =============================================================== PHASE 3
@@ -462,19 +413,6 @@ def test_phase3_international_disabled(app_client, monkeypatch):
     assert res.status_code == 400 and "only within India" in data["error"]
 
 
-def test_phase3_template_language_and_fallback(app_client, monkeypatch):
-    monkeypatch.setattr(config, "WA_TEMPLATE_LANGS", ["en", "hi"])
-    place(app_client, customer={"lang": "hi"})
-    assert wa_sent("order_confirmation")[-1]["template"]["language"]["code"] == "hi"
-    assert wa_sent("new_order")[-1]["template"]["language"]["code"] == "en"   # owner always default
-
-    FakeAPI.requests.clear()
-    FakeAPI.mode = "template_missing_hi"   # hi translation not approved yet -> retry in en
-    place(app_client, customer={"lang": "hi"})
-    langs = [m["template"]["language"]["code"] for m in wa_sent("order_confirmation")]
-    assert langs == ["hi", "en"]
-
-
 def test_phase3_prices_and_legal_pages(app_client):
     html = app_client.get("/products").get_data(as_text=True)
     assert "₹499" in html
@@ -483,22 +421,13 @@ def test_phase3_prices_and_legal_pages(app_client):
     assert app_client.get("/admin/orders").status_code == 302
 
 
-def test_missing_owner_number_is_logged_not_silent(app_client, monkeypatch):
-    monkeypatch.setattr(config, "OWNER_NUMBER", "")
-    res, data = place(app_client)
-    assert res.status_code == 201
-    order = db_one("SELECT order_id FROM orders WHERE order_code=%s", (data["order_id"],))
-    row = db_one("SELECT * FROM whatsapp_messages WHERE order_id=%s AND template='new_order'", (order["order_id"],))
-    assert row["status"] == "error" and "OWNER_NUMBER" in row["error"]
-
-
 def test_all_pages_render(app_client):
     """Smoke test: every public, account and admin page renders without errors."""
     _, data = place(app_client)
     token = data["pay_url"].rsplit("/", 1)[1]
     slug = db_one("SELECT COALESCE(slug, product_id) s FROM products LIMIT 1")["s"]
     for url in ["/", "/products", "/products?sort=price_desc&stock=1&rating=4", "/products?q=honey",
-                f"/product/{slug}", "/about", "/offline", "/sw.js", "/static/manifest.webmanifest", "/products?view=grid", "/products?category=wild-honey", "/cart", "/login", "/signup", "/admin",
+                f"/product/{slug}", "/about", "/offline", "/sw.js", "/static/manifest.webmanifest", "/reviews", "/reviews?stars=5", "/products?view=grid", "/products?category=wild-honey", "/cart", "/login", "/signup", "/admin",
                 data["success_url"], f"/pay/{token}", f"/track/{token}"]:
         assert app_client.get(url).status_code == 200, url
     assert app_client.get("/does-not-exist").status_code == 404
@@ -510,7 +439,8 @@ def test_all_pages_render(app_client):
     for url in ["/dashboard", "/account/orders", "/account/addresses", "/account/wishlist", "/account/profile"]:
         assert app_client.get(url).status_code == 200, url
     admin_login(app_client)
-    for url in ["/admin/dashboard", "/admin/orders", "/admin/orders?status=paid", "/admin/products", "/admin/users"]:
+    for url in ["/admin/dashboard", "/admin/orders", "/admin/orders?status=paid", "/admin/products", "/admin/users",
+                "/admin/messages", "/admin/reviews", "/admin/reviews?show=hidden"]:
         assert app_client.get(url).status_code == 200, url
 
 
@@ -534,7 +464,6 @@ def test_admin_can_sign_in_anywhere(app_client):
 
 
 # =============================================================== React cart + admin API
-H = {"X-CSRF-Token": "csrf-ok"}
 
 
 def test_react_cart_api(app_client):
@@ -598,3 +527,73 @@ def test_react_admin_api(app_client):
     assert any(u["name"] == "Asha Rao" for u in users)
     for url, screen in [("/admin/orders", "orders"), ("/admin/products", "products"), ("/admin/users", "customers")]:
         assert f'data-react="{screen}"' in app_client.get(url).get_data(as_text=True)
+
+
+# =============================================================== reviews + demo data
+def test_reviews_from_order_page_and_admin_moderation(app_client):
+    _, data = place(app_client)
+    order = db_one("SELECT * FROM orders WHERE order_code=%s", (data["order_id"],))
+    token, oid = order["pay_token"], order["order_id"]
+    with app_client.session_transaction() as s:
+        s["csrf"] = "csrf-ok"
+    form = {"product_id": 1, "rating": 5, "comment": "Thick, fragrant and honest.", "csrf": "csrf-ok"}
+    app_client.post(f"/track/{token}/review", data=form)                         # not delivered yet
+    assert db_one("SELECT COUNT(*) n FROM reviews WHERE order_id=%s", (oid,))["n"] == 0
+    assert "How was it?" not in app_client.get(f"/track/{token}").get_data(as_text=True)
+
+    admin_login(app_client)
+    for step in ("mark_paid", "mark_shipped", "mark_delivered"):
+        app_client.post(f"/admin/orders/{oid}/{step}", data={"method": "upi", "csrf": "csrf-ok"})
+    page = app_client.get(f"/track/{token}").get_data(as_text=True)
+    assert "How was it?" in page and "Wild Forest Honey 500g" in page
+
+    assert app_client.post(f"/track/{token}/review", data={**form, "csrf": "bad"}).status_code == 400
+    app_client.post(f"/track/{token}/review", data={**form, "product_id": 999})   # not in this order
+    app_client.post(f"/track/{token}/review", data=form)
+    app_client.post(f"/track/{token}/review", data=form)                          # twice -> still one
+    rv = db_one("SELECT * FROM reviews WHERE order_id=%s", (oid,))
+    assert rv["rating"] == 5 and rv["product_id"] == 1
+    assert db_one("SELECT COUNT(*) n FROM reviews WHERE order_id=%s", (oid,))["n"] == 1
+
+    public = app_client.get("/reviews").get_data(as_text=True)
+    assert "Thick, fragrant and honest." in public and "Verified buyer" in public
+    assert "Thick, fragrant and honest." in app_client.get("/admin/reviews").get_data(as_text=True)
+
+    app_client.post(f"/admin/reviews/{rv['review_id']}/hide", data={"csrf": "csrf-ok"})
+    assert "Thick, fragrant and honest." not in app_client.get("/reviews").get_data(as_text=True)
+    app_client.post(f"/admin/reviews/{rv['review_id']}/show", data={"csrf": "csrf-ok"})
+    assert "Thick, fragrant and honest." in app_client.get("/reviews").get_data(as_text=True)
+    app_client.post(f"/admin/reviews/{rv['review_id']}/delete", data={"csrf": "csrf-ok"})
+    assert db_one("SELECT COUNT(*) n FROM reviews WHERE review_id=%s", (rv["review_id"],))["n"] == 0
+
+
+def test_sample_data_notice_and_removal(app_client):
+    conn = mysql.connector.connect(host=config.DB_HOST, user=config.DB_USER, password=config.DB_PASSWORD,
+                                   database=config.DB_NAME)
+    cur = conn.cursor()
+    cur.execute("INSERT INTO customers (name, email, phone_e164) VALUES ('Demo Person', 'demo.person@example.com', '+919800000009')")
+    cid = cur.lastrowid
+    cur.execute("INSERT INTO orders (customer_id, order_status, customer_name, total) VALUES (%s, 'paid', 'Demo Person', 10)", (cid,))
+    demo_oid = cur.lastrowid
+    cur.execute("INSERT INTO messages (order_id, sender, body) VALUES (%s, 'store', 'hello')", (demo_oid,))
+    cur.execute("INSERT INTO reviews (customer_id, product_id, rating, comment) VALUES (%s, 1, 5, 'fake')", (cid,))
+    conn.commit()
+    cur.close()
+    conn.close()
+    _, data = place(app_client)                                       # a real order must survive
+
+    admin_login(app_client)
+    page = app_client.get("/admin/dashboard").get_data(as_text=True)
+    assert "Sample data is still in your shop" in page
+    assert app_client.post("/admin/remove-demo", data={"csrf": "bad"}).status_code == 400
+    app_client.post("/admin/remove-demo", data={"csrf": "csrf-ok"})
+    assert db_one("SELECT COUNT(*) n FROM customers WHERE email LIKE '%%@example.com'")["n"] == 0
+    assert db_one("SELECT COUNT(*) n FROM orders WHERE order_id=%s", (demo_oid,))["n"] == 0
+    assert db_one("SELECT COUNT(*) n FROM messages WHERE order_id=%s", (demo_oid,))["n"] == 0
+    assert db_one("SELECT COUNT(*) n FROM orders WHERE order_code=%s", (data["order_id"],))["n"] == 1
+    assert "Sample data is still in your shop" not in app_client.get("/admin/dashboard").get_data(as_text=True)
+
+
+def test_start_opens_home_page():
+    src = open(os.path.join(ROOT, "setup_sadhana.py"), encoding="utf-8").read()
+    assert 'webbrowser.open(f"{url}/")' in src and "/products\")" not in src
