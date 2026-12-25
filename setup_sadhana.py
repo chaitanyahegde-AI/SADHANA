@@ -114,6 +114,23 @@ def create_env():
     return generated["ADMIN_PASSWORD"]
 
 
+def drop_stripe_settings():
+    """One-time: Stripe was removed and international selling is off for now. Older .env files
+    still have the Stripe lines and INTERNATIONAL_ENABLED=1; tidy them once."""
+    with open(ENV_PATH, encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
+    old = ("STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "INTL_PROVIDER")
+    if not any(re.match(rf"^\s*{k}\s*=", ln) for ln in lines for k in old):
+        return
+    lines = [ln for ln in lines if not any(re.match(rf"^\s*{k}\s*=", ln) for k in old)
+             and "International payments: stripe" not in ln]
+    lines = ["INTERNATIONAL_ENABLED=0" if re.match(r"^\s*INTERNATIONAL_ENABLED\s*=", ln) else ln for ln in lines]
+    with open(ENV_PATH, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("\n".join(lines) + "\n")
+    os.environ["INTERNATIONAL_ENABLED"] = "0"
+    say("  Stripe removed and international selling switched off (India only). See .env to turn it back on.")
+
+
 def ensure_push_keys():
     """Create the phone/browser notification keys once (older .env files don't have them)."""
     env = read_env()
@@ -304,6 +321,7 @@ def main():
         create_env()
     else:
         switch_to_new_db()
+        drop_stripe_settings()
     ensure_push_keys()
     setup_database()
 

@@ -5,6 +5,9 @@ parts: (A) **running a real server + database on the internet**, and (B) **selli
 food across borders** (payments, shipping, tax, law). The code for Phase 3 is already in place.
 This guide covers what you do around it, in the order to do it.
 
+> **Right now the shop sells within India only** (`INTERNATIONAL_ENABLED=0`). This guide is for when
+> you decide to sell abroad: flip that to `1` after the steps below.
+
 > Laws and fees change. Treat the tax/legal sections as a map of what to ask your CA
 > (chartered accountant) and courier, not as final advice.
 
@@ -17,7 +20,7 @@ Netlify serves **files** (HTML/CSS/JS) from a CDN. There's no always-on Python p
 no MySQL. This site needs:
 * a **Python server** running Flask (to compute totals, save orders, keep customer messages),
 * a **MySQL database** that keeps orders permanently,
-* a public **HTTPS URL** so customers can open their order page and Stripe can call your webhook.
+* a public **HTTPS URL** so customers can open their order page and payment providers can reach your webhook.
 
 ### Step A1: Pick a host (any one)
 | Option | Good for | Notes |
@@ -70,7 +73,7 @@ dashboard. From now on secrets live only in environment variables.
    must say *"Supply meant for export under LUT without payment of IGST"*.
 4. **Bank / foreign payments**: tell your bank you're receiving export proceeds. Foreign money
    must be realised within the RBI time limit, and you'll need e-BRC/FIRA proofs, which your
-   bank or PayPal/Stripe provides. Ask your CA which purpose code applies.
+   bank or PayPal provides. Ask your CA which purpose code applies.
 5. **Food-specific (honey)**:
    * **FSSAI** licence (you likely have one for domestic sales). Exporters typically need a
      **Central** licence; confirm with your CA/FSSAI consultant.
@@ -104,16 +107,8 @@ then Singapore, then the US/UK once the FDA/UK paperwork is sorted.
   personal account. Get a merchant VPA from your bank's merchant QR, or from PhonePe Business, Paytm for
   Business or BharatPe.
 
-### International: Stripe or PayPal (both built; switch with `INTL_PROVIDER`)
-* **Stripe** is **invite-only for Indian businesses** (since May 2024), and new Indian
-  accounts go through video KYC. Request an invite. If you get it:
-  1. Dashboard → Developers → API keys → `STRIPE_SECRET_KEY`.
-  2. Developers → Webhooks → Add endpoint `https://www.yourdomain.com/webhook/stripe`,
-     events `checkout.session.completed` and `checkout.session.async_payment_succeeded`
-     → copy the signing secret to `STRIPE_WEBHOOK_SECRET`.
-  3. Test locally with the Stripe CLI: `stripe listen --forward-to localhost:5000/webhook/stripe`.
-* **PayPal** is the realistic alternative for an Indian seller receiving foreign payments.
-  Set `INTL_PROVIDER=paypal`:
+### International: PayPal (built in, off until `INTERNATIONAL_ENABLED=1`)
+* **PayPal** is the realistic choice for an Indian seller receiving foreign payments:
   1. Open a **PayPal Business** account (India), link your bank, and complete KYC including the export
      purpose code.
   2. developer.paypal.com → Apps & Credentials → create an app → `PAYPAL_CLIENT_ID`, `PAYPAL_SECRET`.
@@ -121,8 +116,8 @@ then Singapore, then the US/UK once the FDA/UK paperwork is sorted.
      `https://api-m.paypal.com`.
   3. No webhook is needed: the app captures the payment when the customer returns from PayPal
      and checks the amount and currency before marking the order paid.
-* Either way the customer flow is the same: order page "Pay now" → `/pay/<token>` →
-  card/PayPal → order marked paid → receipt posted on the order page.
+* Customer flow: order page "Pay now" → `/pay/<token>` → PayPal (account or card) → order marked
+  paid → receipt posted on the order page.
 
 ---
 
@@ -181,7 +176,7 @@ then Singapore, then the US/UK once the FDA/UK paperwork is sorted.
 4. [ ] Part B paperwork done: GST, IEC, LUT, FSSAI/EIC/APEDA as advised, courier account
 5. [ ] Choose 1-2 countries and confirm honey import rules with the courier
 6. [ ] Real shipping rates in `shipping_rates`, real weights in `products.weight_grams`
-7. [ ] PayPal (or Stripe) live keys; test a real small international payment and refund it
+7. [ ] PayPal live keys, `INTERNATIONAL_ENABLED=1`; test a real small international payment and refund it
 8. [ ] Legal pages filled and reviewed; translations approved
 9. [ ] `INTERNATIONAL_ENABLED=1`, and limit `pricing.COUNTRIES` to the countries you confirmed
 10. [ ] Send a test parcel to a friend abroad before announcing

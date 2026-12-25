@@ -541,7 +541,7 @@ def order_success(token):
 
 
 # =====================================================================
-# Payment page (UPI / Stripe / PayPal), tracking, webhooks
+# Payment page (PhonePe / UPI / PayPal), tracking, webhooks
 # =====================================================================
 @app.get("/pay/<token>")
 def pay_page(token):
@@ -556,7 +556,7 @@ def pay_page(token):
         qr = Markup(svg) if svg else None
     return render_template(
         "pay.html", order=order, upi_link=upi, upi_qr=qr, upi_vpa=config.UPI_VPA,
-        intl_provider=config.INTL_PROVIDER, card_enabled=bool(config.STRIPE_SECRET_KEY),
+        paypal=bool(config.PAYPAL_CLIENT_ID and config.PAYPAL_SECRET),
         phonepe=payments.phonepe_enabled() and order["currency"] == "INR",
         pending=request.args.get("status") == "pending",
         just_paid=request.args.get("status") == "success",
@@ -595,21 +595,14 @@ def pay_submit_utr(token):
 
 @app.post("/pay/<token>/start")
 def pay_start(token):
-    """Card / international: create a Stripe Checkout Session or PayPal order and redirect."""
+    """International orders: create a PayPal order and redirect."""
     order = _order_or_404(token)
-    if order["order_status"] != "pending_payment":
-        return redirect(url_for("pay_page", token=token))
-    use_paypal = config.INTL_PROVIDER == "paypal" and order["currency"] != "INR"
-    if order["currency"] == "INR" and not config.STRIPE_SECRET_KEY:
+    if order["order_status"] != "pending_payment" or order["currency"] == "INR":
         return redirect(url_for("pay_page", token=token))
     back = url_for("pay_page", token=token, _external=True)
     try:
-        if use_paypal:
-            provider_id, url = payments.paypal_checkout_url(
-                order, url_for("paypal_return", token=token, _external=True), back + "?status=cancelled")
-        else:
-            provider_id, url = payments.stripe_checkout_url(
-                order, back + "?status=success", back + "?status=cancelled")
+        provider_id, url = payments.paypal_checkout_url(
+            order, url_for("paypal_return", token=token, _external=True), back + "?status=cancelled")
     except Exception:
         log.exception("could not start payment for %s", order["order_code"])
         return redirect(url_for("pay_page", token=token, error="provider"))
@@ -756,41 +749,6 @@ def track(token):
                            fmt=lambda v: pricing.format_money(v, order["currency"]),
                            react_data=_customer_thread_json(order),
                            reviewable=_reviewable_items(order))
-
-
-@app.post("/webhook/stripe")
-def stripe_webhook():
-    import stripe
-    if not config.STRIPE_WEBHOOK_SECRET:
-        log.error("Stripe webhook received but STRIPE_WEBHOOK_SECRET is not set")
-        return "not configured", 500
-    payload = request.get_data()
-    try:
-        stripe.Webhook.construct_event(payload, request.headers.get("Stripe-Signature", ""),
-                                       config.STRIPE_WEBHOOK_SECRET)
-    except (ValueError, stripe.SignatureVerificationError):
-        return "invalid signature", 400
-
-    event = json.loads(payload)
-    if event.get("type") in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
-        obj = event["data"]["object"]
-        if obj.get("payment_status") == "paid":
-            try:
-                order_id = int((obj.get("metadata") or {}).get("order_id") or obj.get("client_reference_id"))
-            except (TypeError, ValueError):
-                log.error("Stripe session %s has no order id", obj.get("id"))
-                return jsonify(received=True)
-            order = order_service.load_order(order_id)
-            if not order:
-                log.error("Stripe paid for unknown order %s", order_id)
-            elif (obj.get("amount_total") != payments.to_minor_units(order["total"])
-                  or (obj.get("currency") or "").upper() != order["currency"]):
-                log.error("Stripe amount mismatch for %s: %s %s", order["order_code"],
-                          obj.get("amount_total"), obj.get("currency"))
-            else:
-                order_service.mark_paid(order_id, "stripe", obj.get("payment_intent") or obj.get("id"),
-                                        Decimal(obj["amount_total"]) / 100, order["currency"])
-    return jsonify(received=True)
 
 
 # =====================================================================
@@ -1210,7 +1168,7 @@ def admin_dashboard():
                             WHERE o.order_status IN {PAID} AND o.currency='INR' GROUP BY name ORDER BY amount DESC""")
     by_method = _query(f"""SELECT COALESCE(payment_method,'other') m, COUNT(*) n FROM orders
                           WHERE order_status IN {PAID} GROUP BY m ORDER BY n DESC""")
-    method_labels = {"upi": "UPI", "stripe": "Card (Stripe)", "paypal": "PayPal", "cash": "Cash", "bank": "Bank transfer"}
+    method_labels = {"upi": "UPI", "paypal": "PayPal", "cash": "Cash", "bank": "Bank transfer"}
     charts = {
         "revenue": {"labels": [d.strftime("%d %b") for d in days], "values": [daily.get(d, 0) for d in days]},
         "status": {"labels": [status_label(r["s"]) for r in by_status], "values": [r["n"] for r in by_status]},
@@ -1273,7 +1231,7 @@ def _order_action(order_id, action, data):
     """Run one admin action on an order. Returns (changed, message, flash category)."""
     if action == "mark_paid":
         method = data.get("method", "upi")
-        if method not in ("upi", "bank", "stripe", "paypal"):
+        if method not in ("upi", "bank", "paypal"):
             method = "upi"
         ref = (data.get("ref") or "").strip()[:255] or None
         changed = order_service.mark_paid(order_id, method, ref)

@@ -3,8 +3,8 @@
 India        -> PhonePe Payment Gateway when PHONEPE_* is set: UPI / cards, confirmed automatically
                 (webhook + status check). Always also: UPI intent link + QR to your UPI ID, which
                 you confirm on the admin page (the backup when PhonePe isn't set up).
-International -> Stripe Checkout (confirmed by /webhook/stripe) or
-                PayPal Orders v2 (confirmed when we capture on return), chosen by INTL_PROVIDER.
+International -> PayPal Orders v2 (confirmed when we capture on return). Off unless
+                INTERNATIONAL_ENABLED is on.
 """
 import hashlib
 import hmac
@@ -54,32 +54,6 @@ def upi_qr_svg(link):
         return None
     img = qrcode.make(link, image_factory=qrcode.image.svg.SvgPathImage, box_size=8)
     return img.to_string(encoding="unicode")
-
-
-# ------------------------------------------------------------------ Stripe
-def stripe_checkout_url(order, success_url, cancel_url):
-    if not config.STRIPE_SECRET_KEY:
-        raise PaymentError("STRIPE_SECRET_KEY is not configured")
-    import stripe
-    stripe.api_key = config.STRIPE_SECRET_KEY
-    metadata = {"order_id": str(order["order_id"]), "order_code": order["order_code"]}
-    session = stripe.checkout.Session.create(
-        mode="payment",
-        line_items=[{
-            "quantity": 1,
-            "price_data": {
-                "currency": order["currency"].lower(),
-                "unit_amount": to_minor_units(order["total"]),
-                "product_data": {"name": f"{config.STORE_NAME} order {order['order_code']}"},
-            },
-        }],
-        client_reference_id=str(order["order_id"]),
-        metadata=metadata,
-        payment_intent_data={"metadata": metadata},
-        success_url=success_url,
-        cancel_url=cancel_url,
-    )
-    return session.id, session.url
 
 
 # ------------------------------------------------------------------ PayPal

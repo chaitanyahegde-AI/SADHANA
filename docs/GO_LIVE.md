@@ -1,6 +1,6 @@
 # Run Sadhana and go live: payments (no cash on delivery)
 
-Customers pay online before you ship: **UPI** in India, and optionally **card / PayPal**.
+Customers pay online before you ship: **UPI** (QR, or PhonePe Payment Gateway). The shop sells within India only for now.
 There is no cash-on-delivery option anywhere in the store or the admin.
 All order updates and customer messages happen **on the website** (the customer's order page and
 Admin → Messages), so there is no WhatsApp or Meta account to set up.
@@ -100,26 +100,20 @@ status service and checks the amount matches the order before marking it paid.
 
 ---
 
-## Step 4: Card / international payments (optional)
+## Step 4: Selling abroad (off for now)
 
-Skip this if you only sell in India by UPI.
-
-* **PayPal** (easiest for an Indian seller taking foreign customers): create a **PayPal Business** account,
-  then developer.paypal.com → Apps & Credentials → **Live** → Create app. In `.env`:
-  ```
-  INTL_PROVIDER=paypal
-  PAYPAL_CLIENT_ID=...
-  PAYPAL_SECRET=...
-  PAYPAL_API_BASE=https://api-m.paypal.com
-  INTERNATIONAL_ENABLED=true
-  ```
-* **Stripe**: Stripe accounts for Indian businesses are invite-only, so use it only if you already have one.
-  Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`, and add the webhook
-  `https://YOUR-DOMAIN/webhook/stripe` (event `checkout.session.completed`) in the Stripe dashboard.
-
-Card and PayPal payments are confirmed automatically; you do not press Mark paid for them.
-
-Test first with sandbox keys (`PAYPAL_API_BASE=https://api-m.sandbox.paypal.com`, Stripe `sk_test_...`).
+The shop sells **within India only**: checkout shows only India and prices are in rupees.
+PayPal for customers abroad is already built in. When you want it:
+create a **PayPal Business** account, then developer.paypal.com → Apps & Credentials → **Live** → Create app,
+and in `.env`:
+```
+PAYPAL_CLIENT_ID=...
+PAYPAL_SECRET=...
+PAYPAL_API_BASE=https://api-m.paypal.com
+INTERNATIONAL_ENABLED=1
+```
+PayPal payments are confirmed automatically. Test first with sandbox keys
+(`PAYPAL_API_BASE=https://api-m.sandbox.paypal.com`).
 
 ---
 

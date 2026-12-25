@@ -231,7 +231,7 @@ def notify_placed(order):
 
 
 def notify_paid(order):
-    method = {"upi": "UPI", "bank": "bank transfer", "stripe": "card", "paypal": "PayPal",
+    method = {"upi": "UPI", "bank": "bank transfer", "paypal": "PayPal",
               "phonepe": "UPI (PhonePe)"}.get(
         (order.get("payment_method") or "").lower(), (order.get("payment_method") or "").upper())
     messages.post(order["order_id"], "store", (

@@ -49,7 +49,7 @@ SMTP_FROM = os.environ.get("SMTP_FROM", "")
 UPI_VPA = os.environ.get("UPI_VPA", "")                      # e.g. sadhanahoney@okhdfcbank
 UPI_PAYEE_NAME = os.environ.get("UPI_PAYEE_NAME", STORE_NAME)
 
-# International: "stripe" or "paypal" (Stripe is invite-only for Indian businesses).
+# International (off for now): PayPal, used only when INTERNATIONAL_ENABLED is on.
 # PhonePe Payment Gateway (India, automatic UPI confirmation). From PhonePe Business > Developer settings.
 PHONEPE_CLIENT_ID = os.environ.get("PHONEPE_CLIENT_ID", "")
 PHONEPE_CLIENT_SECRET = os.environ.get("PHONEPE_CLIENT_SECRET", "")
@@ -63,9 +63,6 @@ _PP = {"production": ("https://api.phonepe.com/apis/pg", "https://api.phonepe.co
 PHONEPE_API_BASE = os.environ.get("PHONEPE_API_BASE", _PP.get(PHONEPE_ENV, _PP["sandbox"])[0]).rstrip("/")
 PHONEPE_OAUTH_BASE = os.environ.get("PHONEPE_OAUTH_BASE", _PP.get(PHONEPE_ENV, _PP["sandbox"])[1]).rstrip("/")
 
-INTL_PROVIDER = os.environ.get("INTL_PROVIDER", "stripe").lower()
-STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "")
-STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
 PAYPAL_CLIENT_ID = os.environ.get("PAYPAL_CLIENT_ID", "")
 PAYPAL_SECRET = os.environ.get("PAYPAL_SECRET", "")
 PAYPAL_API_BASE = os.environ.get("PAYPAL_API_BASE", "https://api-m.sandbox.paypal.com").rstrip("/")
@@ -82,7 +79,7 @@ SUPPORTED_CURRENCIES = [x.strip().upper() for x in
                         os.environ.get("SUPPORTED_CURRENCIES", "INR,USD,EUR,GBP,AED,SGD,AUD,CAD").split(",")]
 INTL_FALLBACK_CURRENCY = "USD"
 # Set to 0 to accept orders only from India.
-INTERNATIONAL_ENABLED = _bool("INTERNATIONAL_ENABLED", True)
+INTERNATIONAL_ENABLED = _bool("INTERNATIONAL_ENABLED", False)   # India only for now
 
 # Abuse protection for POST /checkout.
 CHECKOUT_RATE_LIMIT = int(os.environ.get("CHECKOUT_RATE_LIMIT", "5"))       # orders ...

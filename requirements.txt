@@ -6,7 +6,6 @@ mysql-connector-python==9.7.0
 python-dotenv==1.2.1
 phonenumbers==9.0.13
 qrcode==8.2
-stripe==13.0.1
 gunicorn==23.0.0
 pytest==8.4.2
 pywebpush==2.5.0

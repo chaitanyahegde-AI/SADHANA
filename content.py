@@ -29,7 +29,7 @@ STATS = [
 
 HOW_IT_WORKS = [
     ("bi-bag-check", "Choose your honey", "Pick a size or a combo pack and add it to your cart."),
-    ("bi-credit-card", "Pay securely", "Place your order and pay by UPI, card or PayPal. Updates appear on your order page."),
+    ("bi-credit-card", "Pay securely", "Place your order and pay by UPI from any app. Updates appear on your order page."),
     ("bi-box-seam", "Delivered fresh", "We pack it the same or next day and send you the tracking link."),
 ]
 

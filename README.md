@@ -9,8 +9,9 @@ the website, with no WhatsApp or other app needed:
    status and a **message box** to talk to the shop. Every step posts an automatic update there
    (order placed, payment received, shipped with tracking, delivered).
 3. India pays by **PhonePe Payment Gateway** (UPI confirmed automatically, when `PHONEPE_*` is set) or by
-   **UPI QR** to your UPI ID (the owner confirms in Admin > Payments); international customers pay by
-   **Stripe** (webhook) or **PayPal**. No cash on delivery.
+   **UPI QR** to your UPI ID (the owner confirms in Admin > Payments). No cash on delivery.
+   The shop sells **within India only** for now; PayPal for customers abroad is built in but switched off
+   (`INTERNATIONAL_ENABLED=0`).
 4. The owner reads and answers messages in **Admin > Messages** (unread count in the side menu).
    **Admin > Payments** splits orders into Unpaid (with the customer's UPI ID and UTR), Paid and Not seen
    (customers who haven't opened your latest update: notify again, Text or Call them).
@@ -23,12 +24,12 @@ No Razorpay anywhere.
 
 | File | What it does |
 |---|---|
-| `app.py` | Flask routes (store pages, `/checkout`, `/pay/<token>`, `/track/<token>`, `/reviews`, `/webhook/stripe`, admin pages, JSON API for the React screens, legal pages) |
+| `app.py` | Flask routes (store pages, `/checkout`, `/pay/<token>`, `/track/<token>`, `/reviews`, `/webhook/phonepe`, admin pages, JSON API for the React screens, legal pages) |
 | `messages.py` | Order message threads: post, read, unread counts, admin inbox |
 | `notify.py` | Phone/browser notifications (Web Push) and optional email when the shop posts an update |
 | `orders.py` | Create order, idempotent `mark_paid` / `mark_shipped` / `mark_delivered` / `cancel`, automatic order updates |
 | `pricing.py` | The only place totals are computed: currency, shipping, GST |
-| `payments.py` | PhonePe Payment Gateway, UPI link + QR, Stripe Checkout, PayPal Orders |
+| `payments.py` | PhonePe Payment Gateway, UPI link + QR, PayPal Orders (international, off for now) |
 | `schema.sql` | Full MySQL schema (fresh install) |
 | `migrate.py` | Creates or upgrades the `sadhana_store` database in place (adds columns/tables, never drops) |
 | `update_rates.py` | Daily exchange-rate refresh |
@@ -60,14 +61,14 @@ You need **Python 3.11+** (tick "Add python.exe to PATH" when installing) and **
 
 `TEST_SADHANA.bat` re-runs the tests any time. Mac/Linux: `./start.sh`.
 
-**Going live (UPI, card/PayPal, hosting): follow `docs/GO_LIVE.md` step by step.** There is no cash on delivery: customers pay online before you ship.
+**Going live (UPI, PhonePe, hosting): follow `docs/GO_LIVE.md` step by step.** There is no cash on delivery: customers pay online before you ship.
 
 To go live, open `.env` in Notepad, fill these lines, then run `START_SADHANA.bat` again:
 
 | Line in `.env` | What to put |
 |---|---|
 | `UPI_VPA` | Your business UPI ID, e.g. `sadhanahoney@okhdfcbank` |
-| `STRIPE_*` / `PAYPAL_*` | Only if you take card/international payments |
+| `PAYPAL_*`, `INTERNATIONAL_ENABLED` | Only when you start selling abroad (off for now: India only) |
 | `PUBLIC_BASE_URL` | Your real `https://` domain once the site is online |
 
 Forgot the MySQL password you typed, or it changed? Edit `DB_PASSWORD` in `.env`, or delete `.env` and run the batch file again.
@@ -141,7 +142,7 @@ The shop installs on Android phones as an app (its own icon, full screen, an off
 They cover: server-side totals ignoring a tampered client total, the first order message,
 validation, rate limiting, order-page messages both ways (CSRF, admin login, unread counts),
 the UPI pay page and UTR message, admin mark-paid (login, CSRF, no double receipts), shipped +
-tracking + delivered messages, the Stripe webhook (bad signature, wrong amount, retries), the PayPal
+tracking + delivered messages, PhonePe pay/return/webhook (pending, failed, wrong amount), the PayPal
 create/capture flow, verified-buyer reviews and moderation, sample-data removal, per-country quotes,
 international on/off, the React cart/admin API, and a smoke test that opens every store, account and admin page.
 

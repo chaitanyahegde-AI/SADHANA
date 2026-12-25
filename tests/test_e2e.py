@@ -126,7 +126,6 @@ def database():
 @pytest.fixture()
 def app_client(fake_api, database, monkeypatch):
     monkeypatch.setattr(config, "UPI_VPA", "sadhana@okhdfcbank")
-    monkeypatch.setattr(config, "STRIPE_WEBHOOK_SECRET", "whsec_test")
     monkeypatch.setattr(config, "ADMIN_PASSWORD", "admin-pw")
     monkeypatch.setattr(config, "CHECKOUT_RATE_LIMIT", 1000)
     FakeAPI.requests.clear()
@@ -354,59 +353,8 @@ def test_phase2_mark_shipped_sends_tracking(app_client):
     assert res.status_code == 200 and 'href="https://dhl.test/123"' in html and "Shipped" in html
 
 
-def stripe_sig(payload, secret="whsec_test", ts=None):
-    ts = ts or int(time.time())
-    sig = hmac.new(secret.encode(), f"{ts}.{payload}".encode(), hashlib.sha256).hexdigest()
-    return f"t={ts},v1={sig}"
-
-
-def stripe_event(order, amount=None, currency=None):
-    return json.dumps({"id": "evt_1", "type": "checkout.session.completed", "data": {"object": {
-        "id": "cs_test_1", "object": "checkout.session", "payment_status": "paid",
-        "amount_total": amount if amount is not None else int(order["total"] * 100),
-        "currency": (currency or order["currency"]).lower(), "payment_intent": "pi_123",
-        "client_reference_id": str(order["order_id"]),
-        "metadata": {"order_id": str(order["order_id"]), "order_code": order["order_code"]}}}})
-
-
-def test_phase2_stripe_webhook_marks_paid(app_client):
-    _, data = place(app_client, customer={"country": "US", "dial_code": "+1", "phone": "(415) 555-2671",
-                                          "postal_code": "94105", "city": "San Francisco"})
-    order = db_one("SELECT * FROM orders WHERE order_code=%s", (data["order_id"],))
-    assert order["currency"] == "USD"
-
-    payload = stripe_event(order)
-    assert app_client.post("/webhook/stripe", data=payload,
-                           headers={"Stripe-Signature": stripe_sig(payload, "wrong")}).status_code == 400
-    bad_amount = stripe_event(order, amount=1)
-    app_client.post("/webhook/stripe", data=bad_amount, headers={"Stripe-Signature": stripe_sig(bad_amount)})
-    assert db_one("SELECT order_status s FROM orders WHERE order_id=%s", (order["order_id"],))["s"] == "pending_payment"
-
-    for _ in range(2):  # Stripe retries deliveries; must not double-notify
-        res = app_client.post("/webhook/stripe", data=payload, headers={"Stripe-Signature": stripe_sig(payload)})
-        assert res.status_code == 200
-    paid = db_one("SELECT * FROM orders WHERE order_id=%s", (order["order_id"],))
-    assert paid["order_status"] == "paid" and paid["payment_method"] == "stripe" and paid["payment_ref"] == "pi_123"
-    [receipt] = auto_with(order["order_id"], "received")
-    assert "$" in receipt["body"] and "card" in receipt["body"]
-
-
-def test_phase2_stripe_start_redirects(app_client, monkeypatch):
-    _, data = place(app_client, customer={"country": "GB", "dial_code": "+44", "phone": "07400 123456",
-                                          "postal_code": "SW1A 1AA", "city": "London"})
-    token = data["pay_url"].rsplit("/", 1)[1]
-    import payments
-    captured = {}
-    monkeypatch.setattr(payments, "stripe_checkout_url",
-                        lambda order, s, c: captured.update(order=order, s=s) or ("cs_x", "https://checkout.stripe.test/x"))
-    res = app_client.post(f"/pay/{token}/start")
-    assert res.status_code == 303 and res.headers["Location"] == "https://checkout.stripe.test/x"
-    assert captured["order"]["currency"] == "GBP" and captured["s"].endswith("?status=success")
-    assert db_one("SELECT provider_session_id p FROM orders WHERE pay_token=%s", (token,))["p"] == "cs_x"
-
-
 def test_phase2_paypal_flow(app_client, monkeypatch, fake_api):
-    monkeypatch.setattr(config, "INTL_PROVIDER", "paypal")
+    monkeypatch.setattr(config, "INTERNATIONAL_ENABLED", True)
     monkeypatch.setattr(config, "PAYPAL_CLIENT_ID", "id")
     monkeypatch.setattr(config, "PAYPAL_SECRET", "secret")
     monkeypatch.setattr(config, "PAYPAL_API_BASE", fake_api)
@@ -434,7 +382,8 @@ def test_whatsapp_is_gone(app_client):
 
 
 # =============================================================== PHASE 3
-def test_phase3_quotes_by_country(app_client):
+def test_phase3_quotes_by_country(app_client, monkeypatch):
+    monkeypatch.setattr(config, "INTERNATIONAL_ENABLED", True)
     def quote(country, currency=None):
         return app_client.post("/checkout/quote", json={
             "items": [{"product_id": 1, "qty": 1}], "country": country, "currency": currency}).get_json()
@@ -449,10 +398,48 @@ def test_phase3_quotes_by_country(app_client):
     assert quote("FR")["quote"]["currency"] == "EUR"
 
 
-def test_phase3_international_disabled(app_client, monkeypatch):
+def test_phase3_international_off_by_default(app_client, monkeypatch):
+    src = open(os.path.join(os.path.dirname(config.__file__), "config.py"), encoding="utf-8").read()
+    assert '_bool("INTERNATIONAL_ENABLED", False)' in src               # India only for now
+    example = open(os.path.join(os.path.dirname(config.__file__), ".env.example"), encoding="utf-8").read()
+    assert "INTERNATIONAL_ENABLED=0" in example and "STRIPE" not in example
     monkeypatch.setattr(config, "INTERNATIONAL_ENABLED", False)
     res, data = place(app_client, customer={"country": "US", "dial_code": "+1", "phone": "(415) 555-2671"})
     assert res.status_code == 400 and "only within India" in data["error"]
+    with app_client.session_transaction() as sess:
+        sess["cart"] = [{"product_id": 1, "qty": 1}]
+    html = app_client.get("/checkout").get_data(as_text=True)
+    assert 'value="US"' not in html and 'value="IN"' in html
+
+
+def test_stripe_is_gone(app_client):
+    assert app_client.post("/webhook/stripe", data=b"{}").status_code == 404
+    import payments
+    assert not hasattr(payments, "stripe_checkout_url") and not hasattr(config, "STRIPE_SECRET_KEY")
+    _, data = place(app_client)
+    token = data["pay_url"].rsplit("/", 1)[1]
+    html = app_client.get(f"/pay/{token}").get_data(as_text=True)
+    assert "Pay by card" not in html and "PayPal" not in html
+    with app_client.session_transaction() as sess:
+        sess["csrf"] = "csrf-ok"
+    res = app_client.post(f"/pay/{token}/start", data={"csrf": "csrf-ok"})          # INR: no card checkout
+    assert res.status_code == 302 and res.headers["Location"].endswith(f"/pay/{token}")
+
+
+def test_old_env_is_tidied_once(tmp_path, monkeypatch):
+    import setup_sadhana
+    env = tmp_path / ".env"
+    env.write_text("DB_NAME=x\n# --- International payments: stripe | paypal\nINTL_PROVIDER=stripe\n"
+                   "STRIPE_SECRET_KEY=sk_live_abc\nSTRIPE_WEBHOOK_SECRET=whsec\nPAYPAL_CLIENT_ID=\n"
+                   "INTERNATIONAL_ENABLED=1\n", encoding="utf-8")
+    monkeypatch.setattr(setup_sadhana, "ENV_PATH", str(env))
+    setup_sadhana.drop_stripe_settings()
+    text = env.read_text(encoding="utf-8")
+    assert "STRIPE" not in text and "INTL_PROVIDER" not in text and "INTERNATIONAL_ENABLED=0" in text
+    assert "DB_NAME=x" in text and "PAYPAL_CLIENT_ID=" in text
+    env.write_text(text.replace("INTERNATIONAL_ENABLED=0", "INTERNATIONAL_ENABLED=1"), encoding="utf-8")
+    setup_sadhana.drop_stripe_settings()                               # owner turned it back on: left alone
+    assert "INTERNATIONAL_ENABLED=1" in env.read_text(encoding="utf-8")
 
 
 def test_phase3_prices_and_legal_pages(app_client):
