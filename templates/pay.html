@@ -7,6 +7,7 @@
   {% if just_paid %}<div class="alert alert-success" role="status"><i class="bi bi-check-circle" aria-hidden="true"></i>Thank you. We are confirming your payment. You will see the update on your order page shortly.</div>{% endif %}
   {% if cancelled %}<div class="alert alert-warn" role="status"><i class="bi bi-info-circle" aria-hidden="true"></i>Payment was cancelled. You can try again below.</div>{% endif %}
   {% if error == 'utr_saved' %}<div class="alert alert-success" role="status">Thanks. We will match your UPI reference and confirm shortly.</div>
+  {% elif error == 'upi_invalid' %}<div class="alert alert-error" role="alert">That UPI ID does not look right. It looks like name@bank, for example ravi@okaxis.</div>
   {% elif error == 'utr_invalid' %}<div class="alert alert-error" role="alert">That reference does not look right. It is usually 12 digits.</div>
   {% elif error == 'provider' %}<div class="alert alert-error" role="alert">The payment provider could not be reached. Please try again or pay by UPI.</div>{% endif %}
 
@@ -28,8 +29,14 @@
           <p class="small muted" style="margin-top:12px">UPI ID: <b class="num" style="color:var(--ink)">{{ upi_vpa }}</b></p></div>
       </div>
       <form method="post" action="{{ url_for('pay_submit_utr', token=order.pay_token) }}" style="margin-top:20px;border-top:1px solid var(--line);padding-top:20px">{{ ui.csrf() }}
-        <label class="label" for="utr">Already paid? Enter the UPI reference (UTR) so we can confirm faster</label>
-        <div class="pin-check"><input class="input" id="utr" name="utr" inputmode="numeric" maxlength="40" placeholder="12-digit UTR" value="{{ order.customer_payment_ref or '' }}"><button class="btn btn-outline" type="submit">Submit</button></div>
+        <p class="label" style="margin-bottom:10px">Already paid? Tell us so we can confirm faster</p>
+        <div class="utr-grid">
+          <div><label class="small muted" for="upi_id">Your UPI ID (the one you paid from)</label>
+            <input class="input" id="upi_id" name="upi_id" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. ravi@okaxis" value="{{ order.customer_upi_id or '' }}"></div>
+          <div><label class="small muted" for="utr">UPI reference (UTR), in your payment details</label>
+            <input class="input" id="utr" name="utr" inputmode="numeric" maxlength="40" required placeholder="12-digit UTR" value="{{ order.customer_payment_ref or '' }}"></div>
+        </div>
+        <button class="btn btn-outline" type="submit" style="margin-top:12px">I have paid</button>
       </form>
     </section>
     {% elif order.currency == 'INR' and not card_enabled %}

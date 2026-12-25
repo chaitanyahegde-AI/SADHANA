@@ -32,6 +32,18 @@ DB_USER = os.environ.get("DB_USER", "root")
 DB_PASSWORD = os.environ.get("DB_PASSWORD", "")
 DB_NAME = os.environ.get("DB_NAME", "sadhana_store")
 
+# ---------------------------------------------------------------- Customer notifications
+# Phone/browser notifications when you post an update or reply (START_SADHANA.bat creates the keys).
+VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "")
+VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "")
+VAPID_SUBJECT = os.environ.get("VAPID_SUBJECT", "mailto:orders@example.com")   # your email, as mailto:...
+# Optional email copy of each update (customers who gave an email). Gmail: smtp.gmail.com, 587, an App Password.
+SMTP_HOST = os.environ.get("SMTP_HOST", "")
+SMTP_PORT = int(os.environ.get("SMTP_PORT", "587"))
+SMTP_USER = os.environ.get("SMTP_USER", "")
+SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
+SMTP_FROM = os.environ.get("SMTP_FROM", "")
+
 # ---------------------------------------------------------------- Payments
 # India: UPI. Money goes straight to this UPI ID; you confirm it in the admin page.
 UPI_VPA = os.environ.get("UPI_VPA", "")                      # e.g. sadhanahoney@okhdfcbank

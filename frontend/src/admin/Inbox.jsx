@@ -43,6 +43,20 @@ export default function Inbox({ initial }) {
     }
   }
 
+  async function markPaid() {
+    const o = thread.order;
+    setBusy(true);
+    try {
+      const d = await api("/api/admin/orders/" + o.id + "/mark_paid", { method: "upi", ref: o.ref });
+      toast({ text: d.message, tone: d.tone === "success" ? "success" : "info" });
+      await loadThread(o.id);
+    } catch (e) {
+      toast({ text: e.message, tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function refresh() {
     try {
       const d = await api("/api/admin/messages");
@@ -133,7 +147,22 @@ export default function Inbox({ initial }) {
                   <a className="btn btn-sm btn-ghost" href={o.track_url} target="_blank" rel="noopener noreferrer">Customer view <i className="bi bi-box-arrow-up-right" aria-hidden="true" /></a>
                 </div>
               </div>
+              {o.status === "pending_payment" && (
+                <div className={"inbox-pay" + (o.ref ? " inbox-pay-claimed" : "")}>
+                  <div className="small">
+                    {o.ref
+                      ? <><b>Customer says they paid.</b> UPI ID <b className="num">{o.upi_id || "not given"}</b> · UTR <b className="num">{o.ref}</b><br /><span className="muted">Check your bank / UPI app for {o.total}, then mark it paid.</span></>
+                      : <><b>Not paid yet.</b> <span className="muted">{o.total} is waiting.</span></>}
+                  </div>
+                  <button type="button" className="btn btn-sm btn-primary" onClick={markPaid} disabled={busy}>Mark paid</button>
+                </div>
+              )}
               <ChatList messages={thread.messages} viewer="store" customerName={o.customer} />
+              <p className="small muted" style={{ margin: "6px 0 0" }}>
+                {o.push ? <><i className="bi bi-bell-fill" aria-hidden="true" /> Gets phone notifications. </> : null}
+                {o.email ? <><i className="bi bi-envelope" aria-hidden="true" /> Has an email. </> : null}
+                {!o.push && !o.email ? "No notifications on: if they don't see your reply, Text or Call them from Payments > Not seen." : null}
+              </p>
               <div className="quick-replies" aria-label="Quick replies">
                 {QUICK.map((r) => <button key={r} type="button" onClick={() => setText(r)}>{r.split(".")[0].slice(0, 38)}...</button>)}
               </div>

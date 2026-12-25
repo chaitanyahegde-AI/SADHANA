@@ -4,6 +4,7 @@ Customers see their thread on the order page (/track/<token>, works for guests t
 The shop sees every thread in Admin > Messages. Automatic updates (order placed,
 payment received, shipped, delivered, cancelled) are posted here as well.
 """
+import notify
 from db import get_db
 
 MAX_LEN = 1000
@@ -22,10 +23,13 @@ def post(order_id, sender, body, auto=False):
             "VALUES (%s, %s, %s, %s, %s, %s)",
             (order_id, sender, body, int(auto), int(sender == "store"), int(sender == "customer")))
         conn.commit()
-        return cur.lastrowid
+        new_id = cur.lastrowid
     finally:
         cur.close()
         conn.close()
+    if sender == "store":
+        notify.customer(order_id, body)     # phone/browser notification + email, if set up
+    return new_id
 
 
 def thread(order_id, viewer):
@@ -33,7 +37,8 @@ def thread(order_id, viewer):
     conn = get_db()
     cur = conn.cursor(dictionary=True)
     try:
-        cur.execute("SELECT id, sender, body, is_auto, created_at FROM messages WHERE order_id=%s ORDER BY id",
+        cur.execute("SELECT id, sender, body, is_auto, read_by_customer, created_at FROM messages "
+                    "WHERE order_id=%s ORDER BY id",
                     (order_id,))
         rows = cur.fetchall()
         col = "read_by_store" if viewer == "store" else "read_by_customer"
@@ -82,6 +87,28 @@ def inbox(limit=300):
             JOIN orders o ON o.order_id = t.order_id
             JOIN messages m ON m.id = t.last_id
             ORDER BY t.last_id DESC LIMIT %s""", (limit,))
+        return cur.fetchall()
+    finally:
+        cur.close()
+        conn.close()
+
+
+def unseen_by_customers(limit=300):
+    """Orders whose customer hasn't opened the latest updates from the shop (for Admin > Payments)."""
+    conn = get_db()
+    cur = conn.cursor(dictionary=True)
+    try:
+        cur.execute("""
+            SELECT o.order_id, o.order_code, o.customer_name, o.phone_e164, o.order_status, o.pay_token,
+                   o.total, o.currency, c.email, u.n AS unseen, u.oldest, m.body AS last_body,
+                   (SELECT COUNT(*) FROM push_subscriptions ps WHERE ps.order_id = o.order_id) AS push_subs
+            FROM (SELECT order_id, COUNT(*) n, MIN(created_at) oldest, MAX(id) last_id FROM messages
+                  WHERE sender='store' AND read_by_customer=0 GROUP BY order_id) u
+            JOIN orders o ON o.order_id = u.order_id
+            LEFT JOIN customers c ON c.customer_id = o.customer_id
+            JOIN messages m ON m.id = u.last_id
+            WHERE o.order_status <> 'cancelled'
+            ORDER BY u.oldest LIMIT %s""", (limit,))
         return cur.fetchall()
     finally:
         cur.close()

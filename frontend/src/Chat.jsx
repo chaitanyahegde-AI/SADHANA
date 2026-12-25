@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api.js";
 import { useToast } from "./Toast.jsx";
 import ChatList, { ChatForm } from "./ChatList.jsx";
+import NotifyMe from "./NotifyMe.jsx";
 
 const POLL_MS = 20000;
 
@@ -36,6 +37,7 @@ export default function Chat({ initial }) {
 
   return (
     <>
+      <NotifyMe pushKey={initial.push_key} apiUrl={initial.push_api} />
       <ChatList messages={messages} viewer="customer" storeName={initial.store_name} />
       <ChatForm id="chat-input" value={text} setValue={setText} onSend={send} busy={busy}
         placeholder={"Write to " + (initial.store_name || "us") + "... (Enter to send)"} />

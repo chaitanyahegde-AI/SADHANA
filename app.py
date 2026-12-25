@@ -21,6 +21,7 @@ import catalog
 import config
 import content
 import messages as chat
+import notify
 import orders as order_service
 import payments
 import pricing
@@ -152,6 +153,20 @@ def _admin_unread():
         return 0
 
 
+def _customer_unread():
+    """Unread shop messages across the signed-in customer's orders (dot on the account icon)."""
+    if not session.get("user"):
+        return 0
+    try:
+        row = _query("""SELECT COUNT(*) n FROM messages m JOIN orders o ON o.order_id = m.order_id
+                        JOIN customers c ON c.customer_id = o.customer_id
+                        WHERE c.email=%s AND m.sender='store' AND m.read_by_customer=0""",
+                     (session["user"],), one=True)
+        return row["n"] if row else 0
+    except Exception:
+        return 0
+
+
 @app.context_processor
 def inject_globals():
     return {
@@ -164,6 +179,8 @@ def inject_globals():
         "user_name": session.get("user_fullname") or "",
         "is_admin": bool(session.get("admin")),
         "admin_unread": _admin_unread,
+        "admin_to_check": lambda: _payments_to_check() if session.get("admin") else 0,
+        "customer_unread": _customer_unread,
         "free_shipping_above": config.FREE_SHIPPING_ABOVE_INR,
         "google_login": bool(os.environ.get("GOOGLE_CLIENT_ID")),
         "content": content,
@@ -544,19 +561,29 @@ def pay_page(token):
     )
 
 
+UPI_ID_RE = re.compile(r"^[a-z0-9.\-_]{2,256}@[a-z][a-z0-9]{1,63}$")
+
+
 @app.post("/pay/<token>/utr")
 def pay_submit_utr(token):
     """Customer tells us their UPI transaction reference so the owner can match it."""
     order = _order_or_404(token)
     utr = re.sub(r"[^A-Za-z0-9]", "", request.form.get("utr", ""))[:40]
+    upi_id = (request.form.get("upi_id") or "").strip().lower()[:100]
+    if upi_id and not UPI_ID_RE.match(upi_id):
+        return redirect(url_for("pay_page", token=token, error="upi_invalid"))
     if order["order_status"] == "pending_payment" and 6 <= len(utr) <= 40:
         conn = get_db()
         cur = conn.cursor()
-        cur.execute("UPDATE orders SET customer_payment_ref=%s WHERE order_id=%s", (utr, order["order_id"]))
+        cur.execute("UPDATE orders SET customer_payment_ref=%s, customer_upi_id=COALESCE(%s, customer_upi_id) "
+                    "WHERE order_id=%s", (utr, upi_id or None, order["order_id"]))
         conn.commit()
         cur.close()
         conn.close()
-        chat.post(order["order_id"], "customer", f"I have paid by UPI. My reference (UTR) is {utr}.")
+        text = f"I have paid by UPI. My reference (UTR) is {utr}."
+        if upi_id:
+            text += f" I paid from the UPI ID {upi_id}."
+        chat.post(order["order_id"], "customer", text)
         return redirect(url_for("pay_page", token=token, error="utr_saved"))
     return redirect(url_for("pay_page", token=token, error="utr_invalid"))
 
@@ -1385,6 +1412,7 @@ def _order_json(r):
         "method": (r.get("payment_method") or "").upper(),
         "status": r.get("order_status"),
         "ref": r.get("customer_payment_ref") or "",
+        "upi_id": r.get("customer_upi_id") or "",
         "track_url": r.get("tracking_url") or "",
     }
 
@@ -1462,12 +1490,15 @@ def api_admin_customers():
 # ------------------------------------------------------------------ order messages (customer + shop)
 def _msg_json(m):
     return {"id": m["id"], "sender": m["sender"], "body": m["body"], "auto": bool(m["is_auto"]),
+            "seen": bool(m.get("read_by_customer")),
             "at": _iso(m["created_at"]), "at_label": dt_filter(m["created_at"], "%d %b, %H:%M")}
 
 
 def _customer_thread_json(order):
     return {"order_code": order["order_code"], "store_name": config.STORE_NAME,
             "api": url_for("api_track_messages", token=order["pay_token"]),
+            "push_api": url_for("api_track_push", token=order["pay_token"]),
+            "push_key": config.VAPID_PUBLIC_KEY if notify.push_enabled() else None,
             "messages": [_msg_json(m) for m in chat.thread(order["order_id"], "customer")]}
 
 
@@ -1487,6 +1518,22 @@ def api_track_messages(token):
     return jsonify(ok=True, messages=[_msg_json(m) for m in chat.thread(order["order_id"], "customer")])
 
 
+@app.post("/api/track/<token>/push")
+def api_track_push(token):
+    """The customer's browser asks to be notified about this order's updates."""
+    order = order_service.load_order(pay_token=token)
+    if not order:
+        abort(404)
+    data = _api_post()
+    if not notify.push_enabled():
+        return jsonify(ok=False, message="Notifications are not set up yet."), 400
+    if rate_limited(f"push:{token}:{request.remote_addr}", 10, 600):
+        return jsonify(ok=False, message="Please try again in a few minutes."), 429
+    if not notify.save_subscription(order["order_id"], data.get("subscription")):
+        return jsonify(ok=False, message="This browser could not turn on notifications."), 400
+    return jsonify(ok=True, message="Notifications are on for this order.")
+
+
 def _admin_thread_json(order_id):
     order = order_service.load_order(order_id)
     if not order:
@@ -1496,7 +1543,11 @@ def _admin_thread_json(order_id):
                   "phone": order["phone_e164"] or "", "status": order["order_status"],
                   "total": order["total_fmt"], "items": order_service.items_text(order["items"]),
                   "address": order["shipping_address"] or "",
-                  "track_url": url_for("track", token=order["pay_token"])},
+                  "track_url": url_for("track", token=order["pay_token"]),
+                  "ref": order.get("customer_payment_ref") or "", "upi_id": order.get("customer_upi_id") or "",
+                  "currency": order["currency"], "push": notify.has_subscription(order_id),
+                  "email": bool(_query("SELECT email FROM customers WHERE customer_id=%s AND email<>''",
+                                       (order.get("customer_id"),), one=True))},
         "messages": [_msg_json(m) for m in chat.thread(order_id, "store")],
     }
 
@@ -1538,6 +1589,122 @@ def api_admin_thread(order_id):
     if not thread:
         abort(404)
     return jsonify(ok=True, unread=chat.unread_for_store(), **thread)
+
+
+# ------------------------------------------------------------------ payments: paid / unpaid / not seen
+def _sms_link(phone, text):
+    from urllib.parse import quote
+    return f"sms:{phone}?body={quote(text)}" if phone else None
+
+
+def _reminder_text(o):
+    return (f"Reminder: your order {o['order_code']} for {o['total_fmt']} is waiting for payment. "
+            "Tap Pay now on this page to pay by UPI. Already paid? Type your UPI reference (UTR) on the "
+            "payment page or reply here, and we will confirm it.")
+
+
+def _payments_to_check():
+    """Unpaid orders where the customer says they paid (for the side-nav badge)."""
+    try:
+        return _query("""SELECT COUNT(*) n FROM orders WHERE order_status='pending_payment'
+                         AND customer_payment_ref IS NOT NULL AND customer_payment_ref <> ''""", one=True)["n"]
+    except Exception:
+        return 0
+
+
+@app.route("/admin/payments")
+def admin_payments():
+    require_admin()
+    tab = request.args.get("tab", "unpaid")
+    unpaid = _query("""SELECT o.*, c.email,
+                              (SELECT COUNT(*) FROM messages m WHERE m.order_id=o.order_id AND m.sender='store'
+                                AND m.read_by_customer=0) AS unseen,
+                              TIMESTAMPDIFF(HOUR, o.created_at, NOW()) AS age_h
+                       FROM orders o LEFT JOIN customers c ON c.customer_id = o.customer_id
+                       WHERE o.order_status='pending_payment'
+                       ORDER BY (o.customer_payment_ref IS NULL OR o.customer_payment_ref='') , o.order_id DESC
+                       LIMIT 300""")
+    paid = _query(f"""SELECT o.* FROM orders o WHERE o.order_status IN {PAID}
+                      ORDER BY COALESCE(o.paid_at, o.created_at) DESC LIMIT 150""")
+    unseen = chat.unseen_by_customers()
+    for r in unpaid + paid + unseen:
+        r["total_fmt"] = pricing.format_money(r.get("total") or 0, r.get("currency") or "INR")
+    for r in unpaid:
+        r["link"] = notify.order_link(r)
+        r["sms"] = _sms_link(r.get("phone_e164"), _reminder_text(r) + " " + r["link"])
+    for r in unseen:
+        r["link"] = notify.order_link(r)
+        r["sms"] = _sms_link(r.get("phone_e164"), f"{config.STORE_NAME}: there is an update on your order "
+                                                  f"{r['order_code']}. See it here: {r['link']}")
+    totals = {"unpaid": sum((r["total"] or 0) for r in unpaid if r["currency"] == "INR"),
+              "claimed": sum(1 for r in unpaid if r.get("customer_payment_ref"))}
+    return render_template("admin/payments.html", tab=tab if tab in ("unpaid", "paid", "unseen") else "unpaid",
+                           unpaid=unpaid, paid=paid, unseen=unseen, totals=totals, active="payments",
+                           push_on=notify.push_enabled(), email_on=notify.email_enabled())
+
+
+@app.post("/admin/orders/<int:order_id>/remind")
+def admin_remind(order_id):
+    require_admin()
+    order = order_service.load_order(order_id)
+    if not order or order["order_status"] != "pending_payment":
+        flash("Only unpaid orders get a payment reminder.", "info")
+    else:
+        _send_reminder(order)
+        flash(f"Reminder posted on {order['order_code']}'s order page" + _reach_note(order_id) + ".", "success")
+    return redirect(request.referrer or url_for("admin_payments"))
+
+
+def _send_reminder(order):
+    chat.post(order["order_id"], "store", _reminder_text(order), auto=True)
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("UPDATE orders SET reminded_at=NOW() WHERE order_id=%s", (order["order_id"],))
+    conn.commit()
+    cur.close()
+    conn.close()
+
+
+def _reach_note(order_id):
+    ways = []
+    if notify.push_enabled() and notify.has_subscription(order_id):
+        ways.append("phone notification")
+    if notify.email_enabled() and _query("""SELECT c.email FROM orders o JOIN customers c ON c.customer_id=o.customer_id
+                                            WHERE o.order_id=%s AND c.email IS NOT NULL AND c.email<>''""",
+                                         (order_id,), one=True):
+        ways.append("email")
+    return " and sent by " + " + ".join(ways) if ways else " (they have no notifications on: use Text or Call)"
+
+
+@app.post("/admin/payments/remind-all")
+def admin_remind_all():
+    require_admin()
+    rows = _query("""SELECT order_id FROM orders WHERE order_status='pending_payment'
+                     AND created_at < NOW() - INTERVAL 1 DAY
+                     AND (customer_payment_ref IS NULL OR customer_payment_ref = '')
+                     AND (reminded_at IS NULL OR reminded_at < NOW() - INTERVAL 1 DAY)""")
+    for r in rows:
+        _send_reminder(order_service.load_order(r["order_id"]))
+    flash(f"Reminders posted on {len(rows)} unpaid order{'' if len(rows) == 1 else 's'}." if rows
+          else "No unpaid orders need a reminder right now (older than a day, not reminded today).",
+          "success" if rows else "info")
+    return redirect(url_for("admin_payments"))
+
+
+@app.post("/admin/orders/<int:order_id>/notify")
+def admin_notify_again(order_id):
+    """Send the latest unseen update again by phone notification / email."""
+    require_admin()
+    last = _query("""SELECT body FROM messages WHERE order_id=%s AND sender='store' AND read_by_customer=0
+                     ORDER BY id DESC LIMIT 1""", (order_id,), one=True)
+    if not last:
+        flash("The customer has already seen every update.", "info")
+    elif not (notify.push_enabled() or notify.email_enabled()):
+        flash("Phone notifications and email are not set up, so use Text or Call.", "info")
+    else:
+        notify.customer(order_id, last["body"])
+        flash("Sent again" + _reach_note(order_id) + ".", "success")
+    return redirect(request.referrer or url_for("admin_payments", tab="unseen"))
 
 
 # ------------------------------------------------------------------ reviews

@@ -55,6 +55,14 @@ Orders that are never paid stay in "Pending payment". You can **Cancel** them; s
 * You answer in **Admin → Messages**. The side menu shows how many are unread, and the screen
   checks for new messages every 15 seconds. Quick-reply buttons fill in common answers.
 * Keep the admin page open on your phone or computer during the day so you see new messages.
+* **Admin → Payments** has three lists: **Unpaid** (customers who say they paid are on top, with the
+  UPI ID and UTR they typed), **Paid**, and **Not seen** (customers who haven't opened your latest update).
+  Use **Remind** / **Remind all unpaid** for payment reminders, and **Text** or **Call** for anyone not seeing updates.
+* **Phone notifications:** customers tap **Notify me** on their order page and get a notification each time
+  you reply or the order moves. START_SADHANA.bat creates the keys; it needs the site on https (or localhost).
+  Put your email in `VAPID_SUBJECT=mailto:you@example.com` in `.env`.
+* **Email copies (optional):** fill `SMTP_*` in `.env` (for Gmail use an App Password) and customers who
+  gave an email also get each update by email.
 
 ---
 

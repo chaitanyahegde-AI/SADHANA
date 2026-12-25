@@ -114,6 +114,22 @@ def create_env():
     return generated["ADMIN_PASSWORD"]
 
 
+def ensure_push_keys():
+    """Create the phone/browser notification keys once (older .env files don't have them)."""
+    env = read_env()
+    if env.get("VAPID_PUBLIC_KEY") and env.get("VAPID_PRIVATE_KEY"):
+        return
+    try:
+        from notify import new_vapid_keys
+        public, private = new_vapid_keys()
+    except Exception as e:  # packages not installed yet: try again next start
+        say(f"  (Notification keys not created yet: {e})")
+        return
+    set_env_value("VAPID_PUBLIC_KEY", public)
+    set_env_value("VAPID_PRIVATE_KEY", private)
+    say("  Created the keys for customer notifications.")
+
+
 def easy_password():
     """Like hkdw-7rmx-p3ta: easy to read and type (no l/1/I or o/0 look-alikes)."""
     abc = "abcdefghjkmnpqrstuvwxyz23456789"
@@ -284,6 +300,7 @@ def main():
         create_env()
     else:
         switch_to_new_db()
+    ensure_push_keys()
     setup_database()
 
     if "--remove-demo" in args:

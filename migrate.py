@@ -51,6 +51,8 @@ REQUIRED_COLUMNS = {
         "payment_method": "VARCHAR(20) NULL",
         "payment_ref": "VARCHAR(255) NULL",
         "customer_payment_ref": "VARCHAR(100) NULL",
+        "customer_upi_id": "VARCHAR(100) NULL",
+        "reminded_at": "DATETIME NULL",
         "provider_session_id": "VARCHAR(255) NULL",
         "delivery_option": "VARCHAR(20) NOT NULL DEFAULT 'standard'",
         "preferred_lang": "VARCHAR(10) NOT NULL DEFAULT 'en'",

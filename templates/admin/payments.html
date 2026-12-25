@@ -1,0 +1,76 @@
+{% extends "admin/_layout.html" %}
+{% block admin %}
+<div class="section-head" style="margin-bottom:12px"><h1 style="font-size:1.9rem;margin:0">Payments</h1>
+  <form method="post" action="{{ url_for('admin_remind_all') }}" onsubmit="return confirm('Post a payment reminder on every unpaid order older than a day?')">{{ ui.csrf() }}
+    <button class="btn btn-sm btn-outline"><i class="bi bi-bell" aria-hidden="true"></i> Remind all unpaid</button></form></div>
+
+<div class="pay-stats">
+  <div class="card card-pad"><span class="muted small">Waiting for payment</span><b class="num">{{ unpaid|length }}</b><span class="small muted">{{ totals.unpaid|money }}</span></div>
+  <div class="card card-pad{% if totals.claimed %} pay-stat-hot{% endif %}"><span class="muted small">Say they have paid: check your bank</span><b class="num">{{ totals.claimed }}</b></div>
+  <div class="card card-pad"><span class="muted small">Have not seen your update</span><b class="num">{{ unseen|length }}</b></div>
+</div>
+
+<nav class="tabs-pills" aria-label="Payment lists">
+  <a href="{{ url_for('admin_payments', tab='unpaid') }}" {% if tab == 'unpaid' %}aria-current="page"{% endif %}>Unpaid <span class="muted">{{ unpaid|length }}</span></a>
+  <a href="{{ url_for('admin_payments', tab='paid') }}" {% if tab == 'paid' %}aria-current="page"{% endif %}>Paid <span class="muted">{{ paid|length }}</span></a>
+  <a href="{{ url_for('admin_payments', tab='unseen') }}" {% if tab == 'unseen' %}aria-current="page"{% endif %}>Not seen <span class="muted">{{ unseen|length }}</span></a>
+</nav>
+
+{% if tab == 'unpaid' %}
+<div class="card table-wrap"><table class="table">
+  <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Amount</th><th scope="col">Customer says they paid with</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+  <tbody>{% for o in unpaid %}
+  <tr{% if o.customer_payment_ref %} class="row-claimed"{% endif %}>
+    <td><a class="strong" href="{{ url_for('admin_messages', order=o.order_id) }}">{{ o.order_code }}</a><br><span class="small muted">{{ o.created_at|dt }}{% if o.age_h is not none and o.age_h >= 24 %} · {{ (o.age_h // 24)|int }}d ago{% endif %}</span></td>
+    <td class="small"><span class="strong">{{ o.customer_name }}</span><br><span class="num">{{ o.phone_e164 or '' }}</span>
+      {% if o.unseen %}<br><span class="badge b-amber">{{ o.unseen }} update{{ '' if o.unseen == 1 else 's' }} not seen</span>{% endif %}</td>
+    <td class="num strong">{{ o.total_fmt }}</td>
+    <td class="small">{% if o.customer_payment_ref %}
+        <span class="badge b-blue">Says paid</span><br>
+        UPI ID: <b class="num">{{ o.customer_upi_id or 'not given' }}</b><br>UTR: <b class="num">{{ o.customer_payment_ref }}</b>
+      {% else %}<span class="muted">Not paid yet</span>{% if o.reminded_at %}<br><span class="muted">Reminded {{ o.reminded_at|dt }}</span>{% endif %}{% endif %}</td>
+    <td><div class="admin-actions pay-actions">
+      <form method="post" action="{{ url_for('admin_mark_paid', order_id=o.order_id) }}" class="inline">{{ ui.csrf() }}
+        <input type="hidden" name="method" value="upi">
+        <label class="sr-only" for="pr{{ o.order_id }}">UTR</label><input class="input input-sm" id="pr{{ o.order_id }}" name="ref" placeholder="UTR" value="{{ o.customer_payment_ref or '' }}" style="width:9rem">
+        <button class="btn btn-sm btn-primary">Mark paid</button></form>
+      <form method="post" action="{{ url_for('admin_remind', order_id=o.order_id) }}">{{ ui.csrf() }}<button class="btn btn-sm btn-outline"><i class="bi bi-bell" aria-hidden="true"></i> Remind</button></form>
+      {% if o.sms %}<a class="btn btn-sm btn-ghost" href="{{ o.sms }}"><i class="bi bi-chat-text" aria-hidden="true"></i> Text</a>
+      <a class="btn btn-sm btn-ghost" href="tel:{{ o.phone_e164 }}"><i class="bi bi-telephone" aria-hidden="true"></i> Call</a>{% endif %}
+    </div></td></tr>
+  {% else %}<tr><td colspan="5" class="muted">No unpaid orders.</td></tr>{% endfor %}</tbody></table></div>
+<p class="small muted" style="margin-top:8px">Orders where the customer says they have paid are at the top. Find the UPI ID or UTR in your Google Pay / bank history, then press Mark paid.</p>
+
+{% elif tab == 'paid' %}
+<div class="card table-wrap"><table class="table">
+  <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Amount</th><th scope="col">Paid by</th><th scope="col">Status</th></tr></thead>
+  <tbody>{% for o in paid %}
+  <tr><td><a class="strong" href="{{ url_for('admin_messages', order=o.order_id) }}">{{ o.order_code }}</a><br><span class="small muted">{{ (o.paid_at or o.created_at)|dt }}</span></td>
+    <td class="small"><span class="strong">{{ o.customer_name }}</span><br><span class="num">{{ o.phone_e164 or '' }}</span></td>
+    <td class="num strong">{{ o.total_fmt }}</td>
+    <td class="small">{{ {'upi':'UPI','bank':'Bank transfer','stripe':'Card','paypal':'PayPal','phonepe':'PhonePe'}.get(o.payment_method, o.payment_method or '-') }}
+      {% if o.customer_upi_id %}<br>From <span class="num">{{ o.customer_upi_id }}</span>{% endif %}
+      {% if o.customer_payment_ref %}<br>UTR <span class="num">{{ o.customer_payment_ref }}</span>{% endif %}</td>
+    <td>{{ ui.status_badge(o.order_status) }}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">No paid orders yet.</td></tr>{% endfor %}</tbody></table></div>
+
+{% else %}
+{% if not push_on and not email_on %}<div class="alert alert-info" role="status">Phone notifications and email are not set up, so use <b>Text</b> or <b>Call</b> for these customers.</div>{% endif %}
+<div class="card table-wrap"><table class="table">
+  <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Not seen</th><th scope="col">Can reach by</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+  <tbody>{% for o in unseen %}
+  <tr><td><a class="strong" href="{{ url_for('admin_messages', order=o.order_id) }}">{{ o.order_code }}</a><br>{{ ui.status_badge(o.order_status) }}</td>
+    <td class="small"><span class="strong">{{ o.customer_name }}</span><br><span class="num">{{ o.phone_e164 or '' }}</span></td>
+    <td class="small" style="max-width:320px"><b>{{ o.unseen }}</b> update{{ '' if o.unseen == 1 else 's' }} since {{ o.oldest|dt }}<br><span class="muted">"{{ o.last_body|truncate(90) }}"</span></td>
+    <td class="small">{% if push_on and o.push_subs %}<span class="badge b-green"><i class="bi bi-bell-fill" aria-hidden="true"></i> Phone notification</span><br>{% endif %}
+      {% if email_on and o.email %}<span class="badge b-green"><i class="bi bi-envelope" aria-hidden="true"></i> Email</span><br>{% endif %}
+      {% if not ((push_on and o.push_subs) or (email_on and o.email)) %}<span class="muted">Text or call only</span>{% endif %}</td>
+    <td><div class="admin-actions pay-actions">
+      {% if (push_on and o.push_subs) or (email_on and o.email) %}<form method="post" action="{{ url_for('admin_notify_again', order_id=o.order_id) }}">{{ ui.csrf() }}<button class="btn btn-sm btn-outline"><i class="bi bi-bell" aria-hidden="true"></i> Notify again</button></form>{% endif %}
+      {% if o.sms %}<a class="btn btn-sm btn-ghost" href="{{ o.sms }}"><i class="bi bi-chat-text" aria-hidden="true"></i> Text</a>
+      <a class="btn btn-sm btn-ghost" href="tel:{{ o.phone_e164 }}"><i class="bi bi-telephone" aria-hidden="true"></i> Call</a>{% endif %}
+    </div></td></tr>
+  {% else %}<tr><td colspan="5" class="muted">Every customer has seen your latest updates.</td></tr>{% endfor %}</tbody></table></div>
+<p class="small muted" style="margin-top:8px">Text opens your phone's SMS app with the message and their order link already written.</p>
+{% endif %}
+{% endblock %}

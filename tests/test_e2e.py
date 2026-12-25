@@ -100,10 +100,22 @@ def app_client(fake_api, database, monkeypatch):
     monkeypatch.setattr(config, "ADMIN_PASSWORD", "admin-pw")
     monkeypatch.setattr(config, "CHECKOUT_RATE_LIMIT", 1000)
     FakeAPI.requests.clear()
+    db_exec("UPDATE products SET stock = 500 WHERE stock < 50")     # earlier tests use stock up
     import app as app_module
+    app_module._rate_hits.clear()                                      # each test starts with fresh rate limits
     app_module.app.config["TESTING"] = True
     with app_module.app.test_client() as client:
         yield client
+
+
+def db_exec(sql, params=()):
+    conn = mysql.connector.connect(host=config.DB_HOST, user=config.DB_USER, password=config.DB_PASSWORD,
+                                   database=config.DB_NAME)
+    cur = conn.cursor()
+    cur.execute(sql, params)
+    conn.commit()
+    cur.close()
+    conn.close()
 
 
 def db_one(sql, params=()):
@@ -440,7 +452,8 @@ def test_all_pages_render(app_client):
         assert app_client.get(url).status_code == 200, url
     admin_login(app_client)
     for url in ["/admin/dashboard", "/admin/orders", "/admin/orders?status=paid", "/admin/products", "/admin/users",
-                "/admin/messages", "/admin/reviews", "/admin/reviews?show=hidden"]:
+                "/admin/messages", "/admin/reviews", "/admin/reviews?show=hidden",
+                "/admin/payments", "/admin/payments?tab=paid", "/admin/payments?tab=unseen"]:
         assert app_client.get(url).status_code == 200, url
 
 
@@ -597,3 +610,116 @@ def test_sample_data_notice_and_removal(app_client):
 def test_start_opens_home_page():
     src = open(os.path.join(ROOT, "setup_sadhana.py"), encoding="utf-8").read()
     assert 'webbrowser.open(f"{url}/")' in src and "/products\")" not in src
+
+
+def test_customer_upi_id_and_payments_screen(app_client):
+    _, data = place(app_client)
+    token = data["pay_url"].rsplit("/", 1)[1]
+    oid = db_one("SELECT order_id FROM orders WHERE pay_token=%s", (token,))["order_id"]
+    with app_client.session_transaction() as s:
+        s["csrf"] = "csrf-ok"
+    res = app_client.post(f"/pay/{token}/utr", data={"utr": "512345678901", "upi_id": "not a upi", "csrf": "csrf-ok"})
+    assert "upi_invalid" in res.headers["Location"]
+    assert db_one("SELECT customer_payment_ref r FROM orders WHERE order_id=%s", (oid,))["r"] is None
+    app_client.post(f"/pay/{token}/utr", data={"utr": "512345678901", "upi_id": " Ravi.K@OKAXIS ", "csrf": "csrf-ok"})
+    row = db_one("SELECT customer_payment_ref r, customer_upi_id u FROM orders WHERE order_id=%s", (oid,))
+    assert row["r"] == "512345678901" and row["u"] == "ravi.k@okaxis"
+    assert "ravi.k@okaxis" in msgs(oid)[-1]["body"]
+    assert 'value="ravi.k@okaxis"' in app_client.get(f"/pay/{token}").get_data(as_text=True)
+
+    admin_login(app_client)
+    html = app_client.get("/admin/payments").get_data(as_text=True)
+    assert data["order_id"] in html and "ravi.k@okaxis" in html and "512345678901" in html and "Says paid" in html
+    assert re.search(r'Payments<span class="nav-count"[^>]*>\d+', html)           # side-nav badge: payments to check
+    thread = app_client.get(f"/api/admin/messages/{oid}").get_json()
+    assert thread["order"]["upi_id"] == "ravi.k@okaxis" and thread["order"]["ref"] == "512345678901"
+    orders = app_client.get("/api/admin/orders").get_json()["orders"]
+    assert next(o for o in orders if o["id"] == oid)["upi_id"] == "ravi.k@okaxis"
+
+    # Mark paid (as from the inbox button) moves it to the Paid tab
+    res = app_client.post(f"/api/admin/orders/{oid}/mark_paid", json={"method": "upi", "ref": "512345678901"}, headers=H)
+    assert res.get_json()["ok"]
+    unpaid = app_client.get("/admin/payments").get_data(as_text=True)
+    paid = app_client.get("/admin/payments?tab=paid").get_data(as_text=True)
+    assert data["order_id"] not in unpaid.split("<tbody>")[1] and data["order_id"] in paid and "ravi.k@okaxis" in paid
+
+
+def test_reminders_and_not_seen_list(app_client):
+    _, data = place(app_client)
+    order = db_one("SELECT * FROM orders WHERE order_code=%s", (data["order_id"],))
+    oid, token = order["order_id"], order["pay_token"]
+    admin_login(app_client)
+    unseen = app_client.get("/admin/payments?tab=unseen").get_data(as_text=True)
+    assert data["order_id"] in unseen and "sms:" in unseen and f"/track/{token}" in unseen   # first update not opened yet
+
+    res = app_client.post(f"/admin/orders/{oid}/remind", data={"csrf": "csrf-ok"})
+    assert res.status_code == 302
+    last = msgs(oid)[-1]
+    assert last["sender"] == "store" and "waiting for payment" in last["body"] and last["read_by_customer"] == 0
+    assert db_one("SELECT reminded_at FROM orders WHERE order_id=%s", (oid,))["reminded_at"] is not None
+    assert app_client.get(f"/api/admin/messages/{oid}").get_json()["messages"][-1]["seen"] is False
+
+    # remind-all only touches orders older than a day that were not reminded today
+    db_exec("UPDATE orders SET created_at = NOW() - INTERVAL 3 DAY, reminded_at = NULL WHERE order_id=%s", (oid,))
+    n_before = len(msgs(oid))
+    app_client.post("/admin/payments/remind-all", data={"csrf": "csrf-ok"})
+    assert len(msgs(oid)) == n_before + 1
+    app_client.post("/admin/payments/remind-all", data={"csrf": "csrf-ok"})
+    assert len(msgs(oid)) == n_before + 1                                   # not twice in one day
+
+    app_client.get(f"/track/{token}")                                       # customer opens the order page
+    assert app_client.get(f"/api/admin/messages/{oid}").get_json()["messages"][-1]["seen"] is True
+    assert data["order_id"] not in app_client.get("/admin/payments?tab=unseen").get_data(as_text=True)
+    assert app_client.post(f"/admin/orders/{oid}/remind", data={}).status_code == 400              # CSRF
+
+
+def test_phone_notifications(app_client, monkeypatch):
+    import notify
+    public, private = notify.new_vapid_keys()
+    monkeypatch.setattr(config, "VAPID_PUBLIC_KEY", public)
+    monkeypatch.setattr(config, "VAPID_PRIVATE_KEY", private)
+    monkeypatch.setattr(notify, "ASYNC", False)
+    sent = []
+
+    def fake_webpush(sub, payload, **kw):
+        sent.append((sub["endpoint"], json.loads(payload), kw["vapid_claims"]))
+    import pywebpush
+    monkeypatch.setattr(pywebpush, "webpush", fake_webpush)
+
+    _, data = place(app_client)
+    order = db_one("SELECT * FROM orders WHERE order_code=%s", (data["order_id"],))
+    oid, token = order["order_id"], order["pay_token"]
+    html = app_client.get(f"/track/{token}").get_data(as_text=True)
+    assert public in html                                                    # key for the Notify me button
+    with app_client.session_transaction() as s:
+        s["csrf"] = "csrf-ok"
+    url = f"/api/track/{token}/push"
+    good = {"subscription": {"endpoint": "https://fcm.googleapis.com/fcm/send/abc",
+                             "keys": {"p256dh": "BPk3", "auth": "a1b2"}}}
+    assert app_client.post(url, json=good).status_code == 400               # no CSRF
+    assert app_client.post(url, json={"subscription": {"endpoint": "http://x"}}, headers=H).status_code == 400
+    assert app_client.post(url, json=good, headers=H).get_json()["ok"]
+    assert app_client.post(url, json=good, headers=H).get_json()["ok"]      # same phone again: stored once
+    assert db_one("SELECT COUNT(*) n FROM push_subscriptions WHERE order_id=%s", (oid,))["n"] == 1
+
+    admin_login(app_client)
+    app_client.post(f"/api/admin/messages/{oid}", json={"body": "Packed and ready!"}, headers=H)
+    assert sent and sent[-1][0] == good["subscription"]["endpoint"]
+    assert sent[-1][1]["body"] == "Packed and ready!" and sent[-1][1]["url"] == f"/track/{token}#messages"
+    n = len(sent)
+    app_client.post(f"/api/track/{token}/messages", json={"body": "Thanks"}, headers=H)
+    assert len(sent) == n                                                    # customer's own messages: no push
+    assert app_client.get(f"/api/admin/messages/{oid}").get_json()["order"]["push"] is True
+    res = app_client.post(f"/admin/orders/{oid}/notify", data={"csrf": "csrf-ok"}, follow_redirects=True)
+    assert "already seen" in res.get_data(as_text=True)                      # customer replied = page was opened
+
+
+def test_push_off_without_keys(app_client, monkeypatch):
+    monkeypatch.setattr(config, "VAPID_PUBLIC_KEY", "")
+    monkeypatch.setattr(config, "VAPID_PRIVATE_KEY", "")
+    _, data = place(app_client)
+    token = data["pay_url"].rsplit("/", 1)[1]
+    with app_client.session_transaction() as s:
+        s["csrf"] = "csrf-ok"
+    res = app_client.post(f"/api/track/{token}/push", json={"subscription": {}}, headers=H)
+    assert res.status_code == 400 and "not set up" in res.get_json()["message"]

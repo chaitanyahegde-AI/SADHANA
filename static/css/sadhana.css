@@ -799,3 +799,21 @@ body.has-app-banner{padding-bottom:84px}
 .quick-replies button{background:var(--surface);border:1px solid var(--line);border-radius:99px;padding:4px 12px;font:inherit;font-size:.82rem;cursor:pointer;color:var(--ink-2)}
 .quick-replies button:hover{border-color:var(--honey)}
 @media (max-width:860px){.inbox{grid-template-columns:1fr}.inbox.has-open .inbox-list{display:none}.inbox:not(.has-open) .inbox-thread{display:none}}
+
+/* Admin > Payments */
+.pay-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px}
+.pay-stats .card{display:flex;flex-direction:column;gap:2px}.pay-stats b{font-size:1.7rem;line-height:1.2}
+.pay-stat-hot{border-color:var(--blue);background:var(--blue-bg)}
+.row-claimed td{background:color-mix(in srgb,var(--blue-bg) 55%,transparent)}
+.utr-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.utr-grid label{display:block;margin-bottom:4px}
+@media (max-width:560px){.utr-grid{grid-template-columns:1fr}}
+.notify-box{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px dashed var(--line);border-radius:12px;margin:0 0 12px}
+.notify-box p{margin:0;flex:1;min-width:200px}
+.acct-dot{position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:50%;background:var(--red);box-shadow:0 0 0 2px #fff}
+.inbox-pay{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;border-radius:12px;background:var(--subtle);margin:0 0 10px}
+.inbox-pay-claimed{background:var(--blue-bg)}
+.chat-seen{color:var(--green)}
+.chat-auto .chat-bubble,.chat-customer.chat-auto .chat-bubble{color:var(--ink)}
+.chat-customer.chat-auto .chat-bubble a{color:var(--primary)}
+.pay-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pay-actions .inline{flex-basis:100%}

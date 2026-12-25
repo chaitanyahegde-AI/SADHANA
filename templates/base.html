@@ -40,7 +40,7 @@
       </form>
       <div class="nav-actions">
         <a class="icon-btn" href="{{ url_for('account_wishlist') }}" aria-label="Wishlist"><i class="bi bi-heart" aria-hidden="true"></i></a>
-        <a class="icon-btn" href="{{ url_for('dashboard') if logged_in else url_for('login') }}" aria-label="{{ 'My account' if logged_in else 'Sign in' }}"><i class="bi bi-person" aria-hidden="true"></i></a>
+        <a class="icon-btn" href="{{ url_for('dashboard') if logged_in else url_for('login') }}" {% set cu = customer_unread() if logged_in else 0 %}aria-label="{{ ('My account' ~ (', ' ~ cu ~ ' new order messages' if cu else '')) if logged_in else 'Sign in' }}" style="position:relative"><i class="bi bi-person" aria-hidden="true"></i>{% if cu %}<span class="acct-dot" aria-hidden="true"></span>{% endif %}</a>
         <a class="icon-btn" href="{{ url_for('cart') }}" aria-label="Cart, {{ cart_count }} items"><i class="bi bi-bag" aria-hidden="true"></i>{% if cart_count %}<span class="count-pill">{{ cart_count }}</span>{% endif %}</a>
         <button class="icon-btn menu-toggle" type="button" data-toggle="mobile-menu" aria-expanded="false" aria-controls="mobile-menu" aria-label="Open menu"><i class="bi bi-list" aria-hidden="true"></i></button>
       </div>

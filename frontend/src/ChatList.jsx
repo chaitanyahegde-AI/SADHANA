@@ -34,7 +34,9 @@ export default function ChatList({ messages, viewer, storeName, customerName }) 
             <div className={"chat-msg " + (mine ? "chat-customer" : "chat-store") + (m.auto ? " chat-auto" : "")}>
               {!mine && <span className="chat-who">{m.auto && <i className="bi bi-bell" aria-hidden="true" />}{who}</span>}
               <div className="chat-bubble"><Linkified text={m.body} /></div>
-              <span className="chat-meta">{m.at_label}</span>
+              <span className="chat-meta">{m.at_label}{viewer === "store" && m.sender === "store" && (
+                <> · {m.seen ? <span className="chat-seen"><i className="bi bi-check2-all" aria-hidden="true" /> Seen</span> : <span>Not seen yet</span>}</>
+              )}</span>
             </div>
           </Fragment>
         );

@@ -79,6 +79,8 @@ CREATE TABLE IF NOT EXISTS orders (
     payment_method    VARCHAR(20),                   -- upi | stripe | paypal | cash | bank
     payment_ref       VARCHAR(255),                  -- UTR / Stripe PaymentIntent / PayPal capture id
     customer_payment_ref VARCHAR(100),               -- UTR typed by the customer on the pay page
+    customer_upi_id   VARCHAR(100),                  -- UPI ID the customer says they paid from
+    reminded_at       DATETIME NULL,                 -- last payment reminder
     provider_session_id  VARCHAR(255),               -- Stripe Checkout Session / PayPal order id
     delivery_option   VARCHAR(20) NOT NULL DEFAULT 'standard',   -- standard | express
     preferred_lang    VARCHAR(10) NOT NULL DEFAULT 'en',
@@ -136,6 +138,17 @@ CREATE TABLE IF NOT EXISTS messages (
     read_by_customer  TINYINT(1) NOT NULL DEFAULT 0,
     created_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_messages_order (order_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Browsers/phones that asked to be notified about an order's updates (Web Push).
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    order_id    INT NOT NULL,
+    endpoint    VARCHAR(600) NOT NULL,
+    p256dh      VARCHAR(200) NOT NULL,
+    auth        VARCHAR(100) NOT NULL,
+    created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_push_order (order_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS exchange_rates (

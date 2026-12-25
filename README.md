@@ -11,6 +11,8 @@ the website, with no WhatsApp or other app needed:
 3. India pays by **UPI** (the owner confirms in Admin > Orders); international customers pay by
    **Stripe** (webhook) or **PayPal**. No cash on delivery.
 4. The owner reads and answers messages in **Admin > Messages** (unread count in the side menu).
+   **Admin > Payments** splits orders into Unpaid (with the customer's UPI ID and UTR), Paid and Not seen
+   (customers who haven't opened your latest update: notify again, Text or Call them).
 5. After delivery the customer can rate each item from the order page (**Verified buyer** reviews),
    shown on the **Reviews** page and moderated in **Admin > Reviews**.
 
@@ -22,6 +24,7 @@ No Razorpay anywhere.
 |---|---|
 | `app.py` | Flask routes (store pages, `/checkout`, `/pay/<token>`, `/track/<token>`, `/reviews`, `/webhook/stripe`, admin pages, JSON API for the React screens, legal pages) |
 | `messages.py` | Order message threads: post, read, unread counts, admin inbox |
+| `notify.py` | Phone/browser notifications (Web Push) and optional email when the shop posts an update |
 | `orders.py` | Create order, idempotent `mark_paid` / `mark_shipped` / `mark_delivered` / `cancel`, automatic order updates |
 | `pricing.py` | The only place totals are computed: currency, shipping, GST |
 | `payments.py` | UPI link + QR, Stripe Checkout, PayPal Orders |
