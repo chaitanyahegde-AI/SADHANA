@@ -1,0 +1,40 @@
+# Render Blueprint: Render > New > Blueprint > pick this repository and branch.
+# The database is TiDB Cloud (free, MySQL-compatible): fill the DB_* values when Render asks.
+services:
+  - type: web
+    name: sadhana-honey
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r requirements.txt && python deploy_setup.py
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 60
+    healthCheckPath: /
+    envVars:
+      - key: FLASK_SECRET_KEY
+        generateValue: true
+      - key: DB_HOST
+        sync: false          # TiDB: gateway01.....prod.aws.tidbcloud.com
+      - key: DB_PORT
+        value: "4000"
+      - key: DB_USER
+        sync: false          # TiDB: looks like xxxxxxxx.root
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_NAME
+        value: sadhana_store
+      - key: DB_SSL
+        value: "true"
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: UPI_VPA
+        sync: false          # your UPI ID, e.g. name@okhdfcbank
+      - key: UPI_PAYEE_NAME
+        value: Sadhana Honey
+      - key: INTERNATIONAL_ENABLED
+        value: "0"
+      - key: VAPID_PUBLIC_KEY
+        sync: false          # optional: copy from your computer's .env for phone notifications
+      - key: VAPID_PRIVATE_KEY
+        sync: false

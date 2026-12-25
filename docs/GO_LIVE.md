@@ -108,18 +108,31 @@ you are ready.
 
 ---
 
-## Step 5: Put the shop online (needed for real customers)
+## Step 5: Put the shop online free (Render + TiDB Cloud)
 
 Customers open their order page and the payment page on their phones, so the shop must be on the
-internet, not only on `localhost`.
+internet. The free setup: **TiDB Cloud** for the database (MySQL-compatible) and **Render** for the website.
 
-1. Host it on any Python host with MySQL (for example a small VPS, Railway, Render or PythonAnywhere).
-   Start command: `gunicorn app:app`. Copy your `.env` values into the host's environment settings.
-2. Point your domain at it and make sure it uses **https**. Set `PUBLIC_BASE_URL=https://your-domain.in`.
-3. Before launch: if the admin dashboard shows **Sample data is still in your shop**, click
-   **Remove sample data**. Then edit or hide the starter products in **Admin → Products** and add your real photos.
+1. **TiDB Cloud** (tidbcloud.com): sign up → create a free **Starter** cluster (region Singapore or Mumbai if offered)
+   → **Connect** → choose "General" / Python → note **host**, **port** (4000), **user** (like `abcd1234.root`)
+   and **password** (generate one and copy it).
+2. **Render** (render.com): sign up with GitHub → **New → Blueprint** → pick this repository and the branch
+   `claude/awesome-ptolemy-w6lj07`. Render reads `render.yaml` and asks for:
+   `DB_HOST`, `DB_USER`, `DB_PASSWORD` (from TiDB), `ADMIN_PASSWORD` (choose a strong one), `UPI_VPA`
+   (your UPI ID). Optional: `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` copied from your computer's `.env`.
+3. Press **Apply**. The first deploy installs everything, creates the tables (secure connection) and adds
+   the starter products. Your shop is at `https://sadhana-honey.onrender.com` (or the name Render shows).
+4. Every `git push` to that branch updates the live shop automatically. Tables are upgraded on each deploy;
+   nothing is ever deleted.
 
-`docs/GLOBALIZATION.md` covers hosting, export paperwork and international shipping in more detail.
+Free-plan limits: the site **sleeps after 15 minutes** without visitors and the next visitor waits about a
+minute. Your orders are safe in TiDB. Product photos come from the repository, so nothing is lost when it sleeps.
+To end the wait, upgrade the Render service to a paid instance later; no code changes.
+
+Before launch: if the admin dashboard shows **Sample data is still in your shop**, click **Remove sample data**.
+Then edit or hide the starter products in **Admin → Products** and add your real photos.
+
+`docs/GLOBALIZATION.md` covers export paperwork and international shipping for later.
 
 ---
 

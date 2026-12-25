@@ -237,9 +237,7 @@ def backfill_products(cur):
 
 
 def main():
-    conn = mysql.connector.connect(
-        host=config.DB_HOST, port=config.DB_PORT, user=config.DB_USER, password=config.DB_PASSWORD
-    )
+    conn = mysql.connector.connect(**config.db_connect_args(with_database=False))
     cur = conn.cursor()
     cur.execute(f"CREATE DATABASE IF NOT EXISTS `{config.DB_NAME}` CHARACTER SET utf8mb4")
     cur.execute(f"USE `{config.DB_NAME}`")

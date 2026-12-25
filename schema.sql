@@ -92,7 +92,7 @@ CREATE TABLE IF NOT EXISTS orders (
     delivered_at      DATETIME NULL,
     INDEX idx_orders_status (order_status),
     CONSTRAINT fk_orders_customer FOREIGN KEY (customer_id) REFERENCES customers(customer_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 /*T![auto_id_cache] AUTO_ID_CACHE=1 */;
 
 CREATE TABLE IF NOT EXISTS order_items (
     order_item_id   INT AUTO_INCREMENT PRIMARY KEY,

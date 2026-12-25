@@ -808,3 +808,20 @@ def test_phonepe_off_keeps_qr_flow(app_client):
     with app_client.session_transaction() as s:
         s["csrf"] = "csrf-ok"
     assert "phonepe" not in app_client.post(f"/pay/{token}/phonepe", data={"csrf": "csrf-ok"}).headers["Location"]
+
+
+def test_cloud_database_settings(monkeypatch):
+    monkeypatch.setattr(config, "DB_SSL", False)
+    assert "ssl_ca" not in config.db_connect_args()                   # local MySQL: as before
+    monkeypatch.setattr(config, "DB_SSL", True)
+    monkeypatch.setattr(config, "DB_SSL_CA", "")
+    args = config.db_connect_args(with_database=False)
+    assert args["ssl_verify_cert"] and args["ssl_verify_identity"] and os.path.exists(args["ssl_ca"])
+    assert "database" not in args
+    import deploy_setup                                                # the Render deploy step imports cleanly
+    assert callable(deploy_setup.main)
+    text = open(os.path.join(os.path.dirname(config.__file__), "render.yaml"), encoding="utf-8").read()
+    assert "python deploy_setup.py" in text and "startCommand: gunicorn app:app" in text
+    blocks = {b.split("\n")[0].strip(): b for b in text.split("- key: ")[1:]}
+    assert 'value: "true"' in blocks["DB_SSL"] and "generateValue: true" in blocks["FLASK_SECRET_KEY"]
+    assert all("sync: false" in blocks[k] for k in ("DB_PASSWORD", "ADMIN_PASSWORD", "DB_HOST", "DB_USER"))

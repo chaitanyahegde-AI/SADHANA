@@ -41,6 +41,7 @@ No Razorpay anywhere.
 | `templates/` | Every page: `home`, `products`, `product`, `cart`, `checkout`, `order_success`, `pay`, `track`, `reviews`, `about`, `account/*`, `auth/*`, `admin/*`, `legal/*` |
 | `docs/GLOBALIZATION.md` | Hosting, export paperwork, payments, shipping, tax, legal: step by step |
 | `START_SADHANA.bat`, `setup_sadhana.py` | One-click setup + start |
+| `render.yaml`, `deploy_setup.py` | Free hosting on Render with a TiDB Cloud database (`docs/GO_LIVE.md` Step 5) |
 | `tests/test_e2e.py` | End-to-end tests against real MySQL + a fake PhonePe API |
 
 ## Start it (Windows): one double-click

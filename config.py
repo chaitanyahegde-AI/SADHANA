@@ -18,7 +18,9 @@ def _bool(name, default=False):
 # ---------------------------------------------------------------- Flask / site
 SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "dev-only-change-me")
 # Public https URL of the site, used to build "Pay Now" / tracking links.
-PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "http://localhost:5000").rstrip("/")
+# Your site's address. On Render it is filled in automatically (RENDER_EXTERNAL_URL).
+PUBLIC_BASE_URL = (os.environ.get("PUBLIC_BASE_URL") or os.environ.get("RENDER_EXTERNAL_URL")
+                   or "http://localhost:5000").rstrip("/")
 STORE_NAME = os.environ.get("STORE_NAME", "Sadhana Honey")
 PORT = int(os.environ.get("PORT", "5000"))
 
@@ -31,6 +33,25 @@ DB_PORT = int(os.environ.get("DB_PORT", "3306"))
 DB_USER = os.environ.get("DB_USER", "root")
 DB_PASSWORD = os.environ.get("DB_PASSWORD", "")
 DB_NAME = os.environ.get("DB_NAME", "sadhana_store")
+# Secure (TLS) database connection: needed for cloud databases such as TiDB Cloud. Turns on by
+# itself for *.tidbcloud.com hosts. DB_SSL_CA: certificate bundle (default: the one shipped with Python).
+DB_SSL = _bool("DB_SSL", DB_HOST.endswith(".tidbcloud.com"))
+DB_SSL_CA = os.environ.get("DB_SSL_CA", "")
+
+
+def db_connect_args(with_database=True):
+    """Keyword arguments for mysql.connector.connect(), the same everywhere."""
+    args = {"host": DB_HOST, "port": DB_PORT, "user": DB_USER, "password": DB_PASSWORD,
+            "charset": "utf8mb4", "collation": "utf8mb4_unicode_ci", "connection_timeout": 15}
+    if with_database:
+        args["database"] = DB_NAME
+    if DB_SSL:
+        ca = DB_SSL_CA
+        if not ca:
+            import certifi
+            ca = certifi.where()
+        args.update(ssl_ca=ca, ssl_verify_cert=True, ssl_verify_identity=True)
+    return args
 
 # ---------------------------------------------------------------- Customer notifications
 # Phone/browser notifications when you post an update or reply (START_SADHANA.bat creates the keys).
