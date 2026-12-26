@@ -79,3 +79,34 @@ ABOUT = {
         (48, "h", "From order to dispatch"),
     ],
 }
+
+
+# ---------- Our Story page (/our-story) ----------
+# Only real facts here. The founder story stays hidden until you write it.
+STORY = {
+    "lines": [   # one line per scene, shown lower left while the film plays
+        "It starts with one flower.",
+        "Then another. And another.",
+        "Sadhana means daily, devoted practice. The bees knew it first.",
+        "Nothing rushed.",
+    ],
+    # The product shown in the last scene and in the product section. Put the slugs
+    # (from Admin > Products) of each size here, smallest first, e.g.
+    # ["sadhana-honey-500g", "sadhana-honey-1kg"]. Empty = the first honey in stock.
+    "product_slugs": [],
+    "why_title": "Why Sadhana",
+    "why": [   # (icon, title, text): facts from the label and this website only
+        ("bi-geo-alt", "Packed in Honnekoppa",
+         "Processed, packed and marketed by Sadhana Home Honey & Food Products, Honnekoppa, Siddapur (Uttara Kannada)."),
+        ("bi-patch-check", "FSSAI registered",
+         "Our FSSAI registration number is printed on every label."),
+        ("bi-hourglass-split", "The bees set the pace",
+         "Sadhana means daily, devoted practice. That is how we work with our bees."),
+        ("bi-chat-heart", "Talk to us directly",
+         "Order here, pay by UPI, and message us from your order page about anything."),
+    ],
+    "founder_title": "From the beekeeper",
+    "founder": [],          # paragraphs in your own words; the section shows once filled
+    "founder_name": "",     # e.g. "Name, Honnekoppa"
+    "hive_photo": "story-hive.jpg",   # your real photo of a bee at the hive entrance
+}

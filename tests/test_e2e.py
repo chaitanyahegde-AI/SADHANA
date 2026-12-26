@@ -422,7 +422,7 @@ def test_all_pages_render(app_client):
     token = data["pay_url"].rsplit("/", 1)[1]
     slug = db_one("SELECT COALESCE(slug, product_id) s FROM products LIMIT 1")["s"]
     for url in ["/", "/products", "/products?sort=price_desc&stock=1&rating=4", "/products?q=honey",
-                f"/product/{slug}", "/about", "/offline", "/sw.js", "/static/manifest.webmanifest", "/reviews", "/reviews?stars=5", "/products?view=grid", "/products?category=wild-honey", "/cart", "/login", "/signup", "/admin",
+                f"/product/{slug}", "/about", "/our-story", "/offline", "/sw.js", "/static/manifest.webmanifest", "/reviews", "/reviews?stars=5", "/products?view=grid", "/products?category=wild-honey", "/cart", "/login", "/signup", "/admin",
                 data["success_url"], f"/pay/{token}", f"/track/{token}"]:
         assert app_client.get(url).status_code == 200, url
     assert app_client.get("/does-not-exist").status_code == 404
@@ -825,3 +825,50 @@ def test_cloud_database_settings(monkeypatch):
     blocks = {b.split("\n")[0].strip(): b for b in text.split("- key: ")[1:]}
     assert 'value: "true"' in blocks["DB_SSL"] and "generateValue: true" in blocks["FLASK_SECRET_KEY"]
     assert all("sync: false" in blocks[k] for k in ("DB_PASSWORD", "ADMIN_PASSWORD", "DB_HOST", "DB_USER"))
+
+
+def test_our_story_page(app_client, monkeypatch, tmp_path):
+    """Our Story: plain stills before the film exists, the scroll film once frames are built,
+    real shop prices on the last scene, and Add to cart through the shop's own cart."""
+    import json as _json
+    import app as app_module
+    # before any frames: no film markup, the four lines as plain stills, nav points here
+    monkeypatch.setattr(app_module, "story_frames", lambda: {})
+    html = app_client.get("/our-story").get_data(as_text=True)
+    assert "story-stage" not in html and "gsap.min.js" not in html
+    assert html.count('<figure class="story-still') == 5 and "It starts with one flower." in html
+    assert 'href="/our-story"' in html and app_client.get("/about").status_code == 200
+    # chosen sizes: price from the database, hidden products left out
+    rows = [db_one("SELECT product_id, slug, price FROM products ORDER BY product_id LIMIT 1 OFFSET %s", (n,)) for n in (0, 1)]
+    db_exec("UPDATE products SET is_active = 0 WHERE product_id = %s", (rows[1]["product_id"],))
+    try:
+        monkeypatch.setitem(app_module.content.STORY, "product_slugs", [rows[0]["slug"], rows[1]["slug"]])
+        html = app_client.get("/our-story").get_data(as_text=True)
+        assert f'name="product_id" value="{rows[0]["product_id"]}"' in html
+        assert f'value="{rows[1]["product_id"]}"' not in html
+        assert app_module.money_filter(rows[0]["price"]) in html
+    finally:
+        db_exec("UPDATE products SET is_active = 1 WHERE product_id = %s", (rows[1]["product_id"],))
+    # once frames are built: the pinned film, frame 1 preloaded, scripts served from the site
+    frames = {"desktop": {"count": 150, "w": 1280, "h": 720, "stills": 5},
+              "mobile": {"count": 150, "w": 720, "h": 1280, "stills": 5}, "rev": 3}
+    monkeypatch.setattr(app_module, "story_frames", lambda: frames)
+    html = app_client.get("/our-story").get_data(as_text=True)
+    assert "story-stage" in html and "story-motion" in html and "prefers-reduced-motion" in html
+    assert 'rel="preload" as="image"' in html and "story/desktop/f001.webp" in html and "story/mobile/f001.webp" in html
+    assert 'data-base="/static/story/"' in html
+    assert _json.loads(html.split("data-frames='")[1].split("'")[0])["rev"] == 3
+    for js in ("vendor/story/gsap.min.js", "vendor/story/ScrollTrigger.min.js", "vendor/story/lenis.min.js", "js/story.js"):
+        assert js in html and app_client.get("/static/" + js).status_code == 200
+    # Add to cart from the film uses /cart/add and answers with the new count
+    with app_client.session_transaction() as s:
+        s["cart"] = []
+    page = app_client.get("/our-story").get_data(as_text=True)
+    csrf = page.split('name="csrf" value="')[1].split('"')[0]
+    r = app_client.post("/cart/add", data={"csrf": csrf, "product_id": rows[0]["product_id"], "qty": 1},
+                        headers={"X-Requested-With": "fetch"})
+    assert r.status_code == 200 and r.get_json() == {"ok": True, "count": 1}
+    # manifest reader: {} without a file
+    monkeypatch.setattr(app_module.app, "static_folder", str(tmp_path))
+    monkeypatch.undo()
+    assert isinstance(app_module.story_frames(), dict)

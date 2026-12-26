@@ -326,6 +326,43 @@ def about():
     return render_template("about.html")
 
 
+_story_cache = {"mtime": None, "data": {}}
+
+
+def story_frames():
+    """static/story/manifest.json, written by scripts/build_story_frames.py ({} until then)."""
+    path = os.path.join(app.static_folder, "story", "manifest.json")
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return {}
+    if _story_cache["mtime"] != mtime:
+        try:
+            with open(path, encoding="utf-8") as f:
+                _story_cache["data"] = json.load(f)
+        except (OSError, ValueError):
+            _story_cache["data"] = {}
+        _story_cache["mtime"] = mtime
+    return _story_cache["data"]
+
+
+@app.route("/our-story")
+def our_story():
+    S = content.STORY
+    sizes = []
+    try:
+        for slug in S["product_slugs"]:
+            p = catalog.get_product(slug)
+            if p and p.get("is_active", 1) not in (0, False):   # hidden products stay hidden
+                sizes.append(p)
+        if not sizes:
+            sizes = (catalog.list_products(cats=("wild-honey", "hill-honey"), in_stock=True, per_page=1)["items"]
+                     or catalog.list_products(q="honey", in_stock=True, per_page=1)["items"])
+    except Exception:   # the story still shows if the shop data can't be read
+        app.logger.exception("Our Story: could not load products")
+    return render_template("our_story.html", S=S, sizes=sizes, frames=story_frames())
+
+
 @app.get("/api/delivery-estimate")
 def delivery_estimate():
     return jsonify(catalog.delivery_estimate(request.args.get("pincode")))

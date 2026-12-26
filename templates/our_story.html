@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}Our story | {{ store_name }}{% endblock %}
+{% block description %}{{ S.lines[0] }} {{ S.lines[2] }}{% endblock %}
+{% set has_film = frames.get('desktop') or frames.get('mobile') %}
+{% set rev = frames.get('rev', 1) %}
+{% macro frame_url(version, name) -%}{{ url_for('static', filename='story/' ~ version ~ '/' ~ name) }}{%- endmacro %}
+{% macro still_picture(n, alt) -%}
+  <picture>
+    {% if frames.get('mobile', {}).get('stills', 0) >= n %}<source media="(orientation: portrait)" srcset="{{ frame_url('mobile', 'still' ~ n ~ '.webp') }}">{% endif %}
+    <img src="{{ frame_url('desktop' if frames.get('desktop', {}).get('stills', 0) >= n else 'mobile', 'still' ~ n ~ '.webp') }}" alt="{{ alt }}" loading="{{ 'eager' if n == 1 else 'lazy' }}" decoding="async">
+  </picture>
+{%- endmacro %}
+{% macro buy_card(id_prefix) -%}
+  {% if sizes %}{% set p = sizes[0] %}
+  <form class="story-cart" method="post" action="{{ url_for('cart_add') }}" data-story-cart>
+    {{ ui.csrf() }}
+    <input type="hidden" name="qty" value="1">
+    <input type="hidden" name="next" value="{{ url_for('our_story') }}#shop">
+    <h2 class="story-name">{{ p.name }}</h2>
+    {% if sizes|length > 1 %}
+    <fieldset class="story-sizes"><legend class="sr-only">Choose a size</legend>
+      {% for s in sizes %}
+      <label><input type="radio" name="product_id" value="{{ s.product_id }}" data-price="{{ s.price|money }}" {% if loop.first %}checked{% endif %} {% if not s.in_stock %}disabled{% endif %}><span>{{ s.size_label or s.name }}</span></label>
+      {% endfor %}
+    </fieldset>
+    {% else %}
+    <input type="hidden" name="product_id" value="{{ p.product_id }}">
+    {% if p.size_label and p.size_label|lower not in (p.name|lower|replace(' ', '')) %}<p class="story-size">{{ p.size_label }}</p>{% endif %}
+    {% endif %}
+    <p class="story-price"><span data-story-price>{{ p.price|money }}</span>{% if p.mrp and sizes|length == 1 %} <s>{{ p.mrp|money }}</s>{% endif %}</p>
+    {% if p.in_stock %}
+    <button class="btn btn-white btn-lg" type="submit"><i class="bi bi-bag-plus" aria-hidden="true"></i>Add to cart</button>
+    {% else %}
+    <a class="btn btn-white btn-lg" href="{{ url_for('product_detail', slug=p.slug) }}">Out of stock: see details</a>
+    {% endif %}
+    <p class="story-added" role="status" aria-live="polite"></p>
+  </form>
+  {% else %}
+  <div class="story-cart"><h2 class="story-name">{{ store_name }}</h2><a class="btn btn-white btn-lg" href="{{ url_for('products_page') }}">Shop honey</a></div>
+  {% endif %}
+{%- endmacro %}
+
+{% block head %}
+{% if has_film %}
+{% if frames.get('mobile') %}<link rel="preload" as="image" href="{{ frame_url('mobile', 'f001.webp') }}" media="(orientation: portrait)" fetchpriority="high">{% endif %}
+{% if frames.get('desktop') %}<link rel="preload" as="image" href="{{ frame_url('desktop', 'f001.webp') }}" media="(orientation: landscape)" fetchpriority="high">{% endif %}
+<script>
+  /* Decide before first paint: the film for most people, plain stills when reduced motion is on. */
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) document.documentElement.classList.add("story-motion");
+</script>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<section class="story" id="story" aria-label="Our story"
+         data-frames='{{ frames|tojson }}' data-base="{{ url_for('static', filename='story/').split('?')[0] }}">
+  {% if has_film %}
+  <div class="story-stage">
+    <picture class="story-poster">
+      {% if frames.get('mobile') %}<source media="(orientation: portrait)" srcset="{{ frame_url('mobile', 'f001.webp') }}">{% endif %}
+      <img src="{{ frame_url('desktop' if frames.get('desktop') else 'mobile', 'f001.webp') }}" alt="" fetchpriority="high">
+    </picture>
+    <canvas class="story-canvas" aria-hidden="true"></canvas>
+    <div class="story-shade" aria-hidden="true"></div>
+    <div class="story-progress" aria-hidden="true"><span></span></div>
+    <div class="story-copy">
+      <div class="story-copy-in">
+        {% for line in S.lines %}<p class="story-line{% if loop.first %} is-on{% endif %}" data-scene="{{ loop.index0 }}">{{ line }}</p>{% endfor %}
+        <div class="story-buy" data-scene="{{ S.lines|length }}">{{ buy_card('film') }}</div>
+      </div>
+    </div>
+    <div class="story-hint" aria-hidden="true">Scroll <i class="bi bi-arrow-down"></i></div>
+  </div>
+  {% endif %}
+
+  {# Shown when reduced motion is on, without JavaScript, or before the film is made. #}
+  <div class="story-stills">
+    {% for line in S.lines %}
+    <figure class="story-still{% if not has_film %} no-image{% endif %}">
+      {% if has_film %}{{ still_picture(loop.index, '') }}{% endif %}
+      <figcaption>{{ line }}</figcaption>
+    </figure>
+    {% endfor %}
+    <figure class="story-still story-still-buy{% if not has_film %} no-image{% endif %}">
+      {% if has_film %}{{ still_picture(5, 'Honey filling a Sadhana honey bottle') }}{% endif %}
+      <figcaption>{{ buy_card('still') }}</figcaption>
+    </figure>
+  </div>
+</section>
+
+{% if sizes %}
+<section class="section" id="shop">
+  <div class="container">
+    <div class="section-head reveal"><div><span class="eyebrow">From our hives</span><h2>{{ sizes[0].name if sizes|length == 1 else 'Choose your size' }}</h2></div>
+      <a class="btn btn-outline" href="{{ url_for('products_page') }}">See everything</a></div>
+    <div class="grid grid-4 story-products">
+      {% for p in sizes %}<div class="reveal">{{ ui.product_card(p) }}</div>{% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<section class="section story-why">
+  <div class="container story-why-grid">
+    <div class="story-why-photo reveal from-left">{{ ui.photo(S.hive_photo, 'A honeybee at the entrance of one of our hives') }}</div>
+    <div>
+      <span class="eyebrow reveal">Honnekoppa, Siddapur</span>
+      <h2 class="reveal">{{ S.why_title }}</h2>
+      <ul class="story-why-list">
+        {% for icon, title, text in S.why %}
+        <li class="reveal"><i class="bi {{ icon }}" aria-hidden="true"></i><div><h3>{{ title }}</h3><p>{{ text }}</p></div></li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</section>
+
+{% if S.founder %}
+<section class="section" style="padding-top:0">
+  <div class="container">
+    <article class="letter reveal">
+      <span class="eyebrow">{{ S.founder_title }}</span>
+      {% for para in S.founder %}<p>{{ para }}</p>{% endfor %}
+      {% if S.founder_name %}<p class="sign">{{ S.founder_name }}</p>{% endif %}
+    </article>
+  </div>
+</section>
+{% endif %}
+
+<section class="section-sm">
+  <div class="container">
+    <div class="dark cta reveal">
+      {{ ui.glows() }}
+      <h2>{{ S.lines[3] }}</h2>
+      <a class="btn btn-white btn-lg" href="{{ url_for('products_page') }}">Shop Sadhana honey</a>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+{% if has_film %}
+<script src="{{ url_for('static', filename='vendor/story/gsap.min.js') }}" defer></script>
+<script src="{{ url_for('static', filename='vendor/story/ScrollTrigger.min.js') }}" defer></script>
+<script src="{{ url_for('static', filename='vendor/story/lenis.min.js') }}" defer></script>
+{% endif %}
+<script src="{{ url_for('static', filename='js/story.js') }}" defer></script>
+{% endblock %}

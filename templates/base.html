@@ -30,7 +30,7 @@
       <div class="nav-links">
         <a href="{{ url_for('products_page') }}" {% if request.endpoint in ('products_page','product_detail') %}aria-current="page"{% endif %}>Shop</a>
         <a href="{{ url_for('reviews_page') }}" {% if request.endpoint == 'reviews_page' %}aria-current="page"{% endif %}>Reviews</a>
-        <a href="{{ url_for('about') }}" {% if request.endpoint == 'about' %}aria-current="page"{% endif %}>Our story</a>
+        <a href="{{ url_for('our_story') }}" {% if request.endpoint in ('our_story','about') %}aria-current="page"{% endif %}>Our story</a>
         <a href="{{ url_for('home') }}#how">How it works</a>
       </div>
       <form class="nav-search" action="{{ url_for('products_page') }}" role="search">
@@ -52,7 +52,7 @@
       </form>
       <a href="{{ url_for('products_page') }}">Shop</a>
       <a href="{{ url_for('reviews_page') }}">Reviews</a>
-      <a href="{{ url_for('about') }}">Our story</a>
+      <a href="{{ url_for('our_story') }}">Our story</a>
       <a href="{{ url_for('account_wishlist') }}">Wishlist</a>
       <a href="{{ url_for('dashboard') if logged_in else url_for('login') }}">{{ 'My account' if logged_in else 'Sign in' }}</a>
       <a href="{{ url_for('cart') }}">Cart ({{ cart_count }})</a>
@@ -89,7 +89,7 @@
         <a href="{{ url_for('legal', page='refund-policy') }}">Returns and refunds</a>
         <a href="{{ url_for('dashboard') }}">Track my order</a></div>
       <div><h4>Company</h4>
-        <a href="{{ url_for('about') }}">Our story</a>
+        <a href="{{ url_for('our_story') }}">Our story</a>
         <a href="{{ url_for('reviews_page') }}">Customer reviews</a>
         <a href="{{ url_for('account_wishlist') }}">Wishlist</a>
         <a href="{{ url_for('legal', page='privacy') }}">Privacy policy</a>
