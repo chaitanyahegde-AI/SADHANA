@@ -9,12 +9,12 @@
         <span>{{ products|length }} product{{ '' if products|length == 1 else 's' }}</span>
       </div>
       <nav class="book-cats" aria-label="Categories">
-        <a href="{{ url_for('products_page') }}" {% if not selected and not q %}aria-current="page"{% endif %}>All</a>
-        {% for c in categories %}<a href="{{ url_for('products_page', category=c.slug) }}" {% if selected == [c.slug] %}aria-current="page"{% endif %}>{{ c.name }}</a>{% endfor %}
+        <a href="{{ url_for('products_page', view='book') }}" {% if not selected and not q %}aria-current="page"{% endif %}>All</a>
+        {% for c in categories %}<a href="{{ url_for('products_page', category=c.slug, view='book') }}" {% if selected == [c.slug] %}aria-current="page"{% endif %}>{{ c.name }}</a>{% endfor %}
       </nav>
       <div class="view-toggle" role="group" aria-label="View">
         <span class="on" aria-current="true"><i class="bi bi-book" aria-hidden="true"></i>Book</span>
-        <a href="{{ url_for('products_page', view='grid', **base_args) }}"><i class="bi bi-grid" aria-hidden="true"></i>Grid</a>
+        <a href="{{ url_for('products_page', **base_args) }}"><i class="bi bi-grid" aria-hidden="true"></i>Grid</a>
       </div>
     </div>
 
@@ -59,7 +59,7 @@
         </ol>
         <p class="pg-foot">Turn the page <i class="bi bi-arrow-right" aria-hidden="true"></i></p>
         {% else %}
-        <p class="pg-desc">Nothing matches this search. <a href="{{ url_for('products_page') }}">Open the full book</a>.</p>
+        <p class="pg-desc">Nothing matches this search. <a href="{{ url_for('products_page', view='book') }}">Open the full book</a>.</p>
         {% endif %}
       </div>
     </section>

@@ -29,29 +29,21 @@
 {%- endmacro %}
 
 {% macro product_card(p) -%}
-<article class="card p-card hover-lift">
-  <div class="p-media">
-    {{ photo(p.image, p.name) }}
-    {% if not p.in_stock %}<span class="badge b-red">Out of stock</span>{% elif p.badge %}<span class="badge">{{ p.badge }}</span>{% endif %}
-    <form class="wish" method="post" action="{{ url_for('wishlist_toggle', product_id=p.product_id) }}">
-      {{ csrf() }}
-      {% set saved = p.product_id in wishlist_ids() %}
-      <button type="submit" aria-pressed="{{ 'true' if saved else 'false' }}" aria-label="{{ 'Remove ' ~ p.name ~ ' from wishlist' if saved else 'Save ' ~ p.name ~ ' to wishlist' }}"><i class="bi {{ 'bi-heart-fill' if saved else 'bi-heart' }}" aria-hidden="true"></i></button>
-    </form>
+<article class="pc{{ '' if p.in_stock else ' is-out' }}">
+  <div class="pc-photo">{{ photo(p.image, p.name) }}
+    {% if not p.in_stock %}<span class="tag tag-out">Sold out</span>{% elif p.badge %}<span class="tag">{{ p.badge }}</span>{% endif %}
   </div>
-  <div class="p-body">
-    {% if p.category_name %}<span class="p-cat">{{ p.category_name }}</span>{% endif %}
-    <h3 class="p-name"><a href="{{ url_for('product_detail', slug=p.slug) }}">{{ p.name }}</a></h3>
-    {% if p.short_desc %}<p class="p-line">{{ p.short_desc }}</p>{% endif %}
-    {% if p.review_count %}{{ stars(p.avg_rating, p.review_count) }}{% endif %}
-    {{ price(p) }}
-    {% if p.in_stock %}
-    <form class="p-actions" method="post" action="{{ url_for('cart_add') }}">
-      {{ csrf() }}<input type="hidden" name="product_id" value="{{ p.product_id }}"><input type="hidden" name="qty" value="1">
-      <button class="btn btn-outline" type="submit" aria-label="Add {{ p.name }} to cart"><i class="bi bi-bag-plus" aria-hidden="true"></i>Add</button>
-      <button class="btn btn-primary" type="submit" name="buy_now" value="1" aria-label="Buy {{ p.name }} now">Buy now</button>
-    </form>
-    {% else %}<p class="oos" style="margin:10px 0 0">Back soon</p>{% endif %}
+  <form class="wish" method="post" action="{{ url_for('wishlist_toggle', product_id=p.product_id) }}">
+    {{ csrf() }}
+    {% set saved = p.product_id in wishlist_ids() %}
+    <button type="submit" aria-pressed="{{ 'true' if saved else 'false' }}" aria-label="{{ 'Remove ' ~ p.name ~ ' from wishlist' if saved else 'Save ' ~ p.name ~ ' to wishlist' }}"><i class="bi {{ 'bi-heart-fill' if saved else 'bi-heart' }}" aria-hidden="true"></i></button>
+  </form>
+  <h3><a href="{{ url_for('product_detail', slug=p.slug) }}">{{ p.name|neat }}</a></h3>
+  {% if p.review_count %}{{ stars(p.avg_rating, p.review_count) }}{% endif %}
+  {% if p.short_desc %}<p class="pc-line">{{ p.short_desc }}</p>{% endif %}
+  <div class="pc-foot">
+    <span class="price">{{ p.price|inr }}{% if p.mrp %} <s><span class="sr-only">Was </span>{{ p.mrp|inr }}</s>{% endif %}</span>
+    {% if p.in_stock %}<form class="pc-add" method="post" action="{{ url_for('cart_add') }}" data-add>{{ csrf() }}<input type="hidden" name="product_id" value="{{ p.product_id }}"><input type="hidden" name="qty" value="1"><button class="btn btn-primary" type="submit" aria-label="Add {{ p.name }} to cart">Add</button></form>{% endif %}
   </div>
 </article>
 {%- endmacro %}

@@ -43,7 +43,7 @@
       {{ ui.glows() }}
       <div class="stats">
         {% for value, suffix, label in A.numbers %}
-        <div class="stat"><span class="stat-num" data-count="{{ value }}" data-suffix="{{ suffix }}" {% if value > 1900 and value < 2100 %}data-plain="1"{% endif %}>0</span><span class="stat-label">{{ label }}</span></div>
+        <div class="stat"><span class="stat-num" data-count="{{ value }}" data-suffix="{{ suffix }}" {% if value > 1900 and value < 2100 %}data-plain="1"{% endif %}>{{ value }}{{ suffix }}</span><span class="stat-label">{{ label }}</span></div>
         {% endfor %}
       </div>
     </div>

@@ -161,6 +161,47 @@
     i.addEventListener("change", function () { i.form.submit(); });
   });
 
+  /* ---- Add to cart without leaving the page: <form data-add>. "Buy now" and no-JavaScript still go the normal way. */
+  var bag = document.querySelector('.nav-actions a[href="/cart"]'), tab = document.querySelector("[data-tab-cart]"), toastTimer;
+  function setPill(link, n) {
+    var pill = link.querySelector(".count-pill");
+    if (!pill) { pill = document.createElement("span"); pill.className = "count-pill"; link.appendChild(pill); }
+    if (pill.textContent !== String(n)) pill.textContent = n;
+    pill.hidden = !+n;
+  }
+  function toast(text, withCart) {
+    var old = document.querySelector(".toast"); if (old) old.remove();
+    var t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); t.textContent = text;
+    if (withCart) { var a = document.createElement("a"); a.href = "/cart"; a.textContent = "View cart"; t.appendChild(a); }
+    document.body.appendChild(t);
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.remove(); }, 5000);
+  }
+  if (bag && tab && window.MutationObserver) {            // the phone's tab bar always shows the header's number
+    new MutationObserver(function () {
+      var pill = bag.querySelector(".count-pill"); setPill(tab, pill && !pill.hidden ? pill.textContent : 0);
+    }).observe(bag, { childList: true, subtree: true, characterData: true });
+  }
+  $$("form[data-add]").forEach(function (form) {
+    form.addEventListener("submit", function (e) {
+      if (!window.fetch || (e.submitter && e.submitter.name === "buy_now")) return;
+      e.preventDefault();
+      var btn = e.submitter || form.querySelector("[type=submit]");
+      if (btn.classList.contains("is-busy")) return;
+      btn.classList.add("is-busy");
+      fetch(form.action, { method: "POST", body: new FormData(form), credentials: "same-origin", headers: { "X-Requested-With": "fetch" } })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (d) { if (bag) { setPill(bag, d.count); bag.setAttribute("aria-label", "Cart, " + d.count + " items"); } toast("Added to your cart", true); })
+        .catch(function () { toast("Not added. Please reload the page."); })
+        .then(function () { btn.classList.remove("is-busy"); });
+    });
+  });
+
+  /* ---- Phone buy bar: only while the page's own button is off screen */
+  var buybar = document.querySelector("[data-buybar]"), buyForm = document.getElementById("buy");
+  if (buybar && buyForm && "IntersectionObserver" in window) {
+    new IntersectionObserver(function (en) { buybar.hidden = en[0].isIntersecting; }).observe(buyForm);
+  }
+
   /* ---- Gallery thumbnails */
   $$("[data-gallery]").forEach(function (g) {
     var main = g.querySelector(".gallery-main img");

@@ -109,7 +109,7 @@ body.has-app-banner{padding-bottom:0}
 }
 @media (min-width:60rem){
   .hj-hero-photo figcaption{bottom:var(--s5);padding:var(--s2) var(--s5);border-radius:0 var(--r-card) var(--r-card) 0}
-  .hj-hero{grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:min(calc(100svh - 73px),940px);max-width:2048px;margin-inline:auto}
+  .hj-hero{grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:min(calc(100svh - 122px),940px);max-width:2048px;margin-inline:auto}
   .hj-hero-text{align-self:center;padding:var(--s6) var(--s7) var(--s6) max(var(--pad),calc((min(100%,1024px)*2 - var(--hj-max))/2))}
   .hj-hero-photo img{position:absolute;inset:0;height:100%;aspect-ratio:auto}
   .hj-bees{grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:clamp(48px,7vw,104px);align-items:center}

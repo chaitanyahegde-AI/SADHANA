@@ -529,7 +529,7 @@ table.table{width:100%;border-collapse:collapse;font-size:.92rem}
 .spread{display:grid;grid-template-columns:1fr 1fr;max-width:1180px;width:100%;margin:0 auto;background:var(--paper);border-radius:8px;box-shadow:0 24px 50px -24px rgba(60,40,20,.35);min-height:560px}
 .book-on{background:#1E1610}
 .book-on .book-pages{display:none}
-.book-on .book-stage{display:flex;flex-direction:column;position:sticky;top:72px;height:calc(100svh - 72px);overflow:hidden;isolation:isolate;transition:--tint .9s ease;
+.book-on .book-stage{display:flex;flex-direction:column;position:sticky;top:var(--head,84px);height:calc(100svh - var(--head,84px));overflow:hidden;isolation:isolate;transition:--tint .9s ease;
   background:radial-gradient(55% 65% at 50% 55%,color-mix(in srgb,var(--tint) 40%,#241A12) 0%,#1E1610 70%)}
 .book-on .book-stage::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.5;
   background:radial-gradient(rgba(255,230,180,.05) 1px,transparent 1.4px) 0 0/22px 22px}
@@ -548,7 +548,7 @@ table.table{width:100%;border-collapse:collapse;font-size:.92rem}
 .book-bar .view-toggle .on{background:#FFF3DE;color:var(--dark)}
 
 /* the book */
-.book{--turn:0;position:relative;margin:auto;width:min(94vw,1240px,calc((100svh - 72px - 150px) * 1.45));aspect-ratio:1.45;perspective:4200px}
+.book{--turn:0;position:relative;margin:auto;width:min(94vw,1240px,calc((100svh - var(--head,84px) - 150px) * 1.45));aspect-ratio:1.45;perspective:4200px}
 .book::before{content:"";position:absolute;inset:-12px -16px -14px;border-radius:12px;z-index:-1;
   background:linear-gradient(90deg,#5B3414,#734419 48%,#3E230C 50%,#734419 52%,#5B3414);box-shadow:0 40px 80px -20px rgba(0,0,0,.7),0 0 0 1px rgba(255,220,160,.08) inset}
 .slot,.face{position:absolute;top:0;bottom:0;background-color:var(--paper);overflow:hidden;
@@ -648,7 +648,7 @@ table.table{width:100%;border-collapse:collapse;font-size:.92rem}
   .book-title{flex:1} .book-title span{display:none}
   .book-bar .view-toggle > *{padding:6px 11px;font-size:.84rem}
   .book-cats{order:3;width:100%}
-  .book{width:min(92vw,calc((100svh - 72px - 190px) * .68));aspect-ratio:.68;perspective:1800px}
+  .book{width:min(92vw,calc((100svh - var(--head,84px) - 190px) * .68));aspect-ratio:.68;perspective:1800px}
   .book::before{inset:-8px -10px -10px -8px;background:linear-gradient(90deg,#3E230C,#734419 6%,#5B3414)}
   .slot-left,.gutter{display:none}
   .slot-right{left:0;width:100%;border-radius:4px 8px 8px 4px}

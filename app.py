@@ -178,6 +178,12 @@ def wishlist_ids():
     return g.wishlist_ids
 
 
+@app.template_filter("neat")
+def neat_name(name):
+    """Product names never break inside "Rock-Bee" or between a number and its unit."""
+    return re.sub(r"(\d) (?=(?:ml|l|g|kg)\b)", "\\1\u00a0", name or "", flags=re.I).replace("-", "\u2060-\u2060")
+
+
 @app.url_defaults
 def static_version(endpoint, values):
     """Add ?v=<file time> to CSS/JS links so browsers load the new file after an update, not an old copy."""
@@ -351,18 +357,13 @@ def _back(default=None):
 # =====================================================================
 @app.route("/")
 def home():
-    stats_db = catalog.store_stats()
-    stats = []
-    for s in content.STATS:
-        value = s.get("value") if s.get("key") is None else stats_db.get(s["key"], 0)
-        if value:                                      # nothing to show yet (no orders, no reviews): leave it out
-            stats.append({**s, "value": value})
+    wild = catalog.get_product(HEJJENU_SLUG)
     return render_template(
         "home.html",
         categories=catalog.categories(),
         featured=catalog.featured(8),
         testimonials=catalog.testimonials(6),
-        stats=stats,
+        hejjenu=bool(wild and wild.get("is_active", 1)),
     )
 
 
@@ -375,7 +376,7 @@ def products_page():
     min_rating = _int(request.args.get("rating"))
     in_stock = request.args.get("stock") == "1"
     sort = request.args.get("sort") if request.args.get("sort") in catalog.SORTS else "featured"
-    view = "grid" if request.args.get("view") == "grid" else "book"
+    view = "book" if request.args.get("view") == "book" else "grid"
     # Book: every matching product, one page each. Grid: normal pages of 9.
     result = catalog.list_products(q, cats, min_price, max_price, min_rating, in_stock, sort,
                                    1 if view == "book" else _int(request.args.get("page"), 1),
@@ -396,13 +397,14 @@ def product_detail(slug):
     product = catalog.get_product(slug)
     if not product or not product.get("is_active", 1):
         abort(404)
-    return render_template("product.html", product=product, similar=catalog.similar(product))
+    return render_template("product.html", product=product, similar=catalog.similar(product),
+                           sizes=catalog.sizes(product))
 
 
 @app.route("/spin")
 def spin_page():
     """Old 3D page: now the product book."""
-    return redirect(url_for("products_page"), 301)
+    return redirect(url_for("products_page", view="book"), 301)
 
 
 @app.route("/order/<int:product_id>")

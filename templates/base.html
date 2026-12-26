@@ -6,23 +6,26 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{{ store_name }}{% endblock %}</title>
 <meta name="description" content="{% block description %}Raw wild and hill honey from the Malnad forests of Karnataka, delivered across India.{% endblock %}">
-<meta name="theme-color" content="#FBF6EC">
+<meta name="theme-color" content="#12301E">
 <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Sadhana">
 <link rel="preload" href="{{ url_for('static', filename='vendor/fonts/dm-sans-latin-wght.woff2') }}" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="{{ url_for('static', filename='vendor/fonts/playfair-display-latin-wght.woff2') }}" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{ url_for('static', filename='vendor/fonts/young-serif-latin-400-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons.min.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/sadhana.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/shop.css') }}">
 <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/favicon.png') }}">
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='images/apple-touch-icon.png') }}">
 {% block head %}{% endblock %}
 </head>
-<body>
+{# Phones get a bar of four buttons at the bottom, except on pages that have their own buy bar or a single task. #}
+{% set tabs = request.endpoint not in ('product_detail', 'hejjenu', 'our_story', 'checkout_page', 'pay_page') and not (request.path or '').startswith('/admin') %}
+<body class="{{ 'has-tabs' if tabs }}{% block body_class %}{% endblock %}">
 <a class="skip" href="#main">Skip to content</a>
-<div class="reading-bar" aria-hidden="true"></div>
 {% block header %}
+{% if request.endpoint != 'our_story' and view != 'book' %}<p class="promo" style="margin:0">Free delivery above <b>{{ free_shipping_above|inr }}</b></p>{% endif %}
 <header class="site-header">
   <div class="container">
     <nav class="nav" aria-label="Main">
@@ -31,7 +34,6 @@
         <a href="{{ url_for('products_page') }}" {% if request.endpoint in ('products_page','product_detail') %}aria-current="page"{% endif %}>Shop</a>
         <a href="{{ url_for('reviews_page') }}" {% if request.endpoint == 'reviews_page' %}aria-current="page"{% endif %}>Reviews</a>
         <a href="{{ url_for('our_story') }}" {% if request.endpoint in ('our_story','about') %}aria-current="page"{% endif %}>Our story</a>
-        <a href="{{ url_for('home') }}#how">How it works</a>
       </div>
       <form class="nav-search" action="{{ url_for('products_page') }}" role="search">
         <i class="bi bi-search" aria-hidden="true"></i>
@@ -40,7 +42,7 @@
       </form>
       <div class="nav-actions">
         <a class="icon-btn" href="{{ url_for('account_wishlist') }}" aria-label="Wishlist"><i class="bi bi-heart" aria-hidden="true"></i></a>
-        <a class="icon-btn" href="{{ url_for('dashboard') if logged_in else url_for('login') }}" {% set cu = customer_unread() if logged_in else 0 %}aria-label="{{ ('My account' ~ (', ' ~ cu ~ ' new order messages' if cu else '')) if logged_in else 'Sign in' }}" style="position:relative"><i class="bi bi-person" aria-hidden="true"></i>{% if cu %}<span class="acct-dot" aria-hidden="true"></span>{% endif %}</a>
+        <a class="icon-btn nav-account" href="{{ url_for('dashboard') if logged_in else url_for('login') }}" {% set cu = customer_unread() if logged_in else 0 %}aria-label="{{ ('My account' ~ (', ' ~ cu ~ ' new order messages' if cu else '')) if logged_in else 'Sign in' }}" style="position:relative"><i class="bi bi-person" aria-hidden="true"></i>{% if cu %}<span class="acct-dot" aria-hidden="true"></span>{% endif %}</a>
         <a class="icon-btn" href="{{ url_for('cart') }}" aria-label="Cart, {{ cart_count }} items"><i class="bi bi-bag" aria-hidden="true"></i>{% if cart_count %}<span class="count-pill">{{ cart_count }}</span>{% endif %}</a>
         <button class="icon-btn menu-toggle" type="button" data-toggle="mobile-menu" aria-expanded="false" aria-controls="mobile-menu" aria-label="Open menu"><i class="bi bi-list" aria-hidden="true"></i></button>
       </div>
@@ -76,7 +78,7 @@
     <div class="footer-grid">
       <div>
         <a class="brand brand-footer" href="{{ url_for('home') }}" aria-label="{{ store_name }}, home"><img class="brand-logo" src="{{ url_for('static', filename='images/logo.png') }}" alt="{{ store_name }}"></a>
-        <p class="small" style="max-width:320px">Raw wild and hill honey from the Malnad forests of Karnataka. Order on the website and follow every update on your order page.</p>
+        <p class="small" style="max-width:320px">Raw wild and hill honey from the Malnad forests of Karnataka.</p>
         <button type="button" class="btn btn-glass btn-sm install-btn" data-install-open><i class="bi bi-phone" aria-hidden="true"></i>Get the app</button>
       </div>
       <div><h4>Shop</h4>
@@ -99,6 +101,14 @@
   </div>
 </footer>
 {% endblock %}
+{% if tabs %}
+<nav class="tabbar" aria-label="Quick links">
+  <a href="{{ url_for('home') }}" {% if request.endpoint == 'home' %}aria-current="page"{% endif %}><i class="bi bi-house" aria-hidden="true"></i>Home</a>
+  <a href="{{ url_for('products_page') }}" {% if request.endpoint == 'products_page' %}aria-current="page"{% endif %}><i class="bi bi-shop" aria-hidden="true"></i>Shop</a>
+  <a href="{{ url_for('cart') }}" data-tab-cart {% if request.endpoint == 'cart' %}aria-current="page"{% endif %}><i class="bi bi-bag" aria-hidden="true"></i>Cart{% if cart_count %}<span class="count-pill">{{ cart_count }}</span>{% endif %}</a>
+  <a href="{{ url_for('dashboard') if logged_in else url_for('login') }}" {% if request.endpoint in ('login', 'signup', 'dashboard') or (request.path or '').startswith('/account') %}aria-current="page"{% endif %}><i class="bi bi-person" aria-hidden="true"></i>{{ 'Account' if logged_in else 'Sign in' }}</a>
+</nav>
+{% endif %}
 <script src="{{ url_for('static', filename='js/sadhana.js') }}" defer></script>
 {% block scripts %}{% endblock %}
 <div class="app-banner" data-app-banner hidden>

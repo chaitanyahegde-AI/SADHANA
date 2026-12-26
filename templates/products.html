@@ -1,31 +1,34 @@
 {% extends "base.html" %}
 {% block title %}{% if q %}"{{ q }}" | {% endif %}Shop | {{ store_name }}{% endblock %}
-{% macro page_url(n) -%}{{ url_for('products_page', page=n, view='grid', **base_args) }}{%- endmacro %}
+{% macro page_url(n) -%}{{ url_for('products_page', page=n, **base_args) }}{%- endmacro %}
 {% block scripts %}{% if view == 'book' %}<script src="{{ url_for('static', filename='js/book.js') }}" defer></script>{% endif %}{% endblock %}
 {% block content %}
 {% if view == 'book' %}
 {% include "_book.html" %}
 {% else %}
-<div class="container page-head">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('home') }}">Home</a><span aria-hidden="true">/</span><span>Shop</span></nav>
-  <h1 style="font-size:clamp(1.8rem,3vw,2.6rem)">{% if q %}Results for "{{ q }}"{% else %}All products{% endif %}</h1>
-  <p class="muted" style="margin:0">{{ result.total }} product{{ '' if result.total == 1 else 's' }}</p>
-</div>
-<div class="container shop" style="padding-bottom:64px">
+<div class="container shop-head"><h1>{% if q %}Results for “{{ q }}”{% elif selected|length == 1 %}{% for c in categories if c.slug in selected %}{{ c.name }}{% endfor %}{% else %}Our honey and syrups{% endif %}</h1></div>
+<div class="shop-bar"><div class="container">
+  <nav class="pills" aria-label="Categories">
+    <a href="{{ url_for('products_page') }}" {% if not selected %}aria-current="page"{% endif %}>All</a>
+    {% for c in categories %}<a href="{{ url_for('products_page', category=c.slug) }}" {% if selected == [c.slug] %}aria-current="page"{% endif %}>{{ c.name }}</a>{% endfor %}
+  </nav>
+  <button class="btn btn-outline btn-sm filters-toggle" type="button" data-toggle="filters" aria-controls="filters" aria-expanded="false"><i class="bi bi-sliders" aria-hidden="true"></i>Filter</button>
+</div></div>
+<div class="container" style="padding-bottom:96px">
   <div class="drawer-backdrop"></div>
   <form class="card filters" id="filters" action="{{ url_for('products_page') }}" aria-label="Filters">
-    <div class="drawer-head"><b style="color:var(--ink)">Filters</b><button type="button" class="icon-btn" data-close="filters" aria-label="Close filters"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
+    <div class="drawer-head"><b style="color:var(--ink);font-size:1.3rem">Filter</b><button type="button" class="icon-btn" data-close="filters" aria-label="Close filters"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
     {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
-    <input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="view" value="grid">
+    <input type="hidden" name="sort" value="{{ sort }}">
     <h3>Category</h3>
     {% for c in categories %}
     <label class="check"><input type="checkbox" name="category" value="{{ c.slug }}" {% if c.slug in selected %}checked{% endif %}>{{ c.name }}<span class="cnt">{{ c.product_count }}</span></label>
     {% endfor %}
-    <h3>Price range</h3>
+    <h3>Price</h3>
     <div class="range">
-      <label class="sr-only" for="f-min">Minimum price</label><input class="input input-sm" id="f-min" type="number" min="0" name="min" placeholder="₹ Min" value="{{ min_price or '' }}">
+      <label class="sr-only" for="f-min">Lowest price</label><input class="input input-sm" id="f-min" type="number" min="0" name="min" placeholder="₹ From" value="{{ min_price or '' }}">
       <span class="muted" aria-hidden="true">to</span>
-      <label class="sr-only" for="f-max">Maximum price</label><input class="input input-sm" id="f-max" type="number" min="0" name="max" placeholder="₹ Max" value="{{ max_price or '' }}">
+      <label class="sr-only" for="f-max">Highest price</label><input class="input input-sm" id="f-max" type="number" min="0" name="max" placeholder="₹ To" value="{{ max_price or '' }}">
     </div>
     <h3>Rating</h3>
     {% for r in (4, 3) %}
@@ -34,28 +37,26 @@
     <label class="check"><input type="radio" name="rating" value="" {% if not min_rating %}checked{% endif %}>Any rating</label>
     <h3>Availability</h3>
     <label class="check"><input type="checkbox" name="stock" value="1" {% if in_stock %}checked{% endif %}>In stock only</label>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:20px">
-      <a class="btn btn-ghost" href="{{ url_for('products_page', view='grid') }}">Clear</a>
-      <button class="btn btn-primary" type="submit">Apply</button>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:24px">
+      <a class="btn btn-ghost" href="{{ url_for('products_page') }}">Clear</a>
+      <button class="btn btn-primary" type="submit">Show</button>
     </div>
   </form>
 
   <div>
-    <div class="toolbar">
-      <button class="btn btn-outline filters-toggle" type="button" data-toggle="filters" aria-controls="filters" aria-expanded="false"><i class="bi bi-sliders" aria-hidden="true"></i>Filters</button>
-      <div class="view-toggle" role="group" aria-label="View">
-        <a href="{{ url_for('products_page', **base_args) }}"><i class="bi bi-book" aria-hidden="true"></i>Book</a>
-        <span class="on" aria-current="true"><i class="bi bi-grid" aria-hidden="true"></i>Grid</span>
-      </div>
+    <div class="shop-tools">
+      <p class="muted">{{ result.total }} product{{ '' if result.total == 1 else 's' }}</p>
+      <div>
+      <a class="book-link" href="{{ url_for('products_page', view='book', **base_args) }}"><i class="bi bi-book" aria-hidden="true"></i> Browse as a book</a>
       <form class="sort" action="{{ url_for('products_page') }}">
         {% for k, vals in base_args.items() if k != 'sort' %}{% for v in vals %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{% endfor %}
-        <input type="hidden" name="view" value="grid">
         <label class="small muted" for="sort">Sort by</label>
         <select class="select input-sm" id="sort" name="sort" data-autosubmit style="width:auto">
           {% for key, (label, _) in sorts.items() %}<option value="{{ key }}" {% if key == sort %}selected{% endif %}>{{ label }}</option>{% endfor %}
         </select>
         <noscript><button class="btn btn-sm btn-outline">Go</button></noscript>
       </form>
+      </div>
     </div>
     {% if active_filters %}
     <div class="chips-row">
@@ -67,9 +68,7 @@
     </div>
     {% endif %}
     {% if products %}
-    <div class="grid grid-3 stagger">
-      {% for p in products %}<div class="reveal">{{ ui.product_card(p) }}</div>{% endfor %}
-    </div>
+    <div class="pgrid">{% for p in products %}{{ ui.product_card(p) }}{% endfor %}</div>
     {% if result.pages > 1 %}
     <nav class="pager" aria-label="Pages">
       {% if result.page > 1 %}<a href="{{ page_url(result.page - 1) }}" aria-label="Previous page"><i class="bi bi-chevron-left" aria-hidden="true"></i></a>{% else %}<span class="dis" aria-hidden="true"><i class="bi bi-chevron-left"></i></span>{% endif %}

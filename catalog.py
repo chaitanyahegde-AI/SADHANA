@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from db import get_db
 
-PER_PAGE = 9
+PER_PAGE = 12
 
 SORTS = {
     "featured": ("Featured", "(p.badge IS NULL), review_count DESC, p.product_id"),
@@ -203,21 +203,14 @@ def testimonials(limit=6):
         conn.close()
 
 
-def store_stats():
-    conn = get_db()
-    cur = conn.cursor(dictionary=True)
-    try:
-        cur.execute("SELECT COUNT(*) n FROM products WHERE COALESCE(is_active,1)=1")
-        products = cur.fetchone()["n"]
-        cur.execute("SELECT COUNT(DISTINCT customer_id) n FROM orders WHERE order_status IN ('paid','shipped','delivered')")
-        families = cur.fetchone()["n"]
-        cur.execute("SELECT COALESCE(AVG(rating),0) a, COUNT(*) n FROM reviews WHERE COALESCE(is_hidden,0)=0")
-        row = cur.fetchone()
-        return {"products": products, "families": families,
-                "avg_rating": round(float(row["a"]), 1), "reviews": row["n"]}
-    finally:
-        cur.close()
-        conn.close()
+def sizes(product):
+    """The same honey in its other bottle sizes, smallest first: [{slug, size_label, price, ...}]."""
+    base = SIZE_RE.sub("", product["name"]).strip(" ,").lower()
+    if not product["size_label"] or not product.get("category_slug"):
+        return []
+    found = [p for p in list_products(cats=[product["category_slug"]], per_page=100)["items"]
+             if p["size_label"] and SIZE_RE.sub("", p["name"]).strip(" ,").lower() == base]
+    return sorted(found, key=lambda p: p["price"]) if len(found) > 1 else []
 
 
 PINCODE_RE = re.compile(r"^[1-9][0-9]{5}$")

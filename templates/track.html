@@ -13,7 +13,6 @@
 {% endmacro %}
 {% block content %}
 <div class="container narrow section">
-  <p class="eyebrow">Order tracking</p>
   <h1 style="font-size:clamp(1.8rem,3vw,2.4rem)">Order {{ order.order_code }}</h1>
   <p>{{ ui.status_badge(order.order_status) }}</p>
   <div class="grid grid-2" style="margin-top:24px;align-items:start">

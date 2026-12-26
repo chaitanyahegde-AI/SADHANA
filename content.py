@@ -5,47 +5,24 @@ Photos: put files with these names in static/images/ and they appear automatical
 """
 
 HERO = {
-    "eyebrow": "Raw honey from the Malnad forests",
     "title_before": "Honey the way the",
-    "title_gradient": "forest makes it",
-    "title_after": "",
-    "text": "Small-batch wild and hill honey, strained by hand and never heated. "
-            "Bottled in Karnataka and delivered to your door, with every order update on your order page.",
-    "chips": [
-        # icon (Bootstrap Icons name), bold line, muted line
-        ("bi-droplet-half", "Never heated", "Raw and cloth-strained"),
-        ("bi-chat-dots", "Message us on the site", "Order to doorstep"),
-        ("bi-truck", "Free delivery", "On orders above ₹1,499"),
-    ],
+    "title_accent": "forest makes it",
+    "text": "Wild and hill honey from Malnad. Strained by hand, never heated.",
 }
 
-# Stats strip under the hero. "value" None = filled from the database by app.py.
-STATS = [
-    {"key": "families", "label": "Families served", "suffix": "+"},
-    {"key": "avg_rating", "label": "Average rating", "suffix": "/5", "decimals": 1},
-    {"key": "products", "label": "Honeys and syrups", "suffix": ""},
-    {"key": None, "value": 48, "label": "Hours to dispatch", "suffix": "h"},
-]
+# Home page, "What do you like?": one coloured tile per category (by its slug).
+TASTES = {
+    "wild-honey": {"title": "Dark and smoky", "line": "Wild rock-bee honey", "color": "#7A3A10", "text": "#FFF3DE"},
+    "hill-honey": {"title": "Light and floral", "line": "Smooth hill honey", "color": "#F6B92C", "text": "#14261A"},
+    "kokum-syrups": {"title": "Tangy and cooling", "line": "Kokum syrups for hot days", "color": "#7A1534", "text": "#FFEDEF"},
+    "combo-packs": {"title": "A bit of each", "line": "Family packs and gifts", "color": "#1F5733", "text": "#F1F7EA"},
+}
 
 HOW_IT_WORKS = [
     ("bi-bag-check", "Choose your honey", "Pick a size or a combo pack and add it to your cart."),
     ("bi-credit-card", "Pay securely", "Place your order and pay by UPI from any app. Updates appear on your order page."),
     ("bi-box-seam", "Delivered fresh", "We pack it the same or next day and send you the tracking link."),
 ]
-
-OFFERS = [
-    ("bi-truck", "Free delivery", "On every order above ₹1,499"),
-    ("bi-gift", "Family Pack", "Five bottles, save ₹451"),
-    ("bi-lightning-charge", "Express delivery", "Get it in 1 to 3 days for ₹250"),
-]
-
-BAND = {
-    "text_before": "Every bottle is traced to the",
-    "text_gradient": "village it came from.",
-    "portrait_name": "The Sadhana team",
-    "portrait_role": "Harvesters and bottlers, Malnad",
-    "portrait_quote": "We only bottle what we would give our own families.",
-}
 
 ABOUT = {
     "title_before": "A small honey house from the",
