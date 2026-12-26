@@ -865,7 +865,6 @@ html.story-motion .story-stills{display:none}
 .story-still picture,.story-still img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .story-still::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(20,14,7,.78),rgba(20,14,7,0) 60%)}
 .story-still figcaption{position:relative;z-index:1;width:100%;max-width:var(--max);margin:0 auto;padding:0 var(--pad) clamp(28px,8vh,80px);font-family:var(--serif);font-weight:600;font-size:clamp(1.55rem,4vw,3.1rem);line-height:1.12;color:#FFF8EC}
-.story-still.no-image{min-height:46vh;background:radial-gradient(120% 90% at 15% 100%,rgba(224,160,64,.35),rgba(20,14,7,0) 60%),#140E07}
 .story-still-buy figcaption{font-family:inherit;font-size:1rem}
 /* below the film */
 .story-why-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(28px,5vw,72px);align-items:center}
@@ -884,4 +883,19 @@ html.story-motion .story{margin-top:calc(-1 * var(--hdr,73px))}   /* film runs f
 @media (max-width:700px){
   .story-hint{left:50%;right:auto;transform:translateX(-50%);bottom:14px}
   .story-copy{bottom:clamp(56px,11vh,110px)}
+}
+/* before the film exists: real photos from the hives, each scene stacking over the last */
+.story-stills.is-photos{display:block}
+.is-photos .story-still{position:sticky;top:var(--hdr,73px);min-height:calc(100vh - var(--hdr,73px));min-height:calc(100svh - var(--hdr,73px));background:#140E07;box-shadow:0 -28px 56px rgba(0,0,0,.5)}
+.is-photos .story-print{position:absolute;inset:0}
+.is-photos .story-print img{width:100%;height:100%;object-fit:cover}
+.is-photos .story-still figcaption{padding-bottom:clamp(40px,10vh,96px)}
+@media (min-width:900px){
+  .is-photos .story-still{--gap-y:clamp(28px,5vh,56px);display:grid;grid-template-columns:minmax(0,30rem) auto;justify-content:center;align-items:end;
+    column-gap:clamp(40px,5vw,88px);padding:var(--gap-y) var(--pad)}
+  .is-photos .story-still::after{display:none}
+  .is-photos .story-print{position:relative;inset:auto;grid-column:2;grid-row:1;height:calc(100svh - var(--hdr,73px) - 2 * var(--gap-y));
+    aspect-ratio:4/5;border-radius:4px;overflow:hidden;box-shadow:0 40px 80px -30px rgba(0,0,0,.75)}
+  .is-photos .story-still figcaption{grid-column:1;grid-row:1;margin:0;padding:0 0 4px;font-size:clamp(2.4rem,4vw,4rem);line-height:1.06;text-wrap:balance}
+  .is-photos .story-still-buy figcaption{font-size:1rem}
 }

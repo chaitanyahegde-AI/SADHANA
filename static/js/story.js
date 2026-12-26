@@ -7,6 +7,8 @@
   var root = document.getElementById("story");
   if (!root) return;
 
+  var header = document.querySelector(".site-header");   // the story sits just under the header
+  if (header) document.documentElement.style.setProperty("--hdr", header.offsetHeight + "px");
   setupCart();
   if (!document.documentElement.classList.contains("story-motion")) return;
   if (!window.gsap || !window.ScrollTrigger) { fallBack(); return; }
@@ -16,9 +18,6 @@
   var version = (portrait && frames.mobile) || !frames.desktop ? "mobile" : "desktop";
   var info = frames[version];
   if (!info || !info.count) { fallBack(); return; }
-
-  var header = document.querySelector(".site-header");
-  if (header) document.documentElement.style.setProperty("--hdr", header.offsetHeight + "px");
 
   var count = info.count;
   var base = root.getAttribute("data-base") + version + "/";

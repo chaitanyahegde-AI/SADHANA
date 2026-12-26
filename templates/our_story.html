@@ -73,16 +73,24 @@
   </div>
   {% endif %}
 
-  {# Shown when reduced motion is on, without JavaScript, or before the film is made. #}
-  <div class="story-stills">
+  {# Shown when reduced motion is on, without JavaScript, or before the film is made
+     (then your real photos from the hives tell the story). #}
+  {% set photos = [('scene1.jpg', 'Bees at the entrance of one of our hives', '50% 40%'),
+                   ('scene2.jpg', 'Bees arriving one after another at the hive', '50% 30%'),
+                   ('scene3.jpg', 'A honeybee close up at the hive entrance', '50% 30%'),
+                   ('scene4.jpg', 'The side of one of our wooden hives', '50% 55%'),
+                   ('scene5.jpg', 'A bottle of Sadhana honey', '50% 45%')] %}
+  <div class="story-stills{% if not has_film %} is-photos{% endif %}">
     {% for line in S.lines %}
-    <figure class="story-still{% if not has_film %} no-image{% endif %}">
-      {% if has_film %}{{ still_picture(loop.index, '') }}{% endif %}
+    <figure class="story-still">
+      {% if has_film %}{{ still_picture(loop.index, '') }}
+      {% else %}{% set ph = photos[loop.index0] %}<div class="story-print"><img src="{{ url_for('static', filename='images/story/' ~ ph[0]) }}" alt="{{ ph[1] }}" style="object-position:{{ ph[2] }}" {% if not loop.first %}loading="lazy" {% endif %}decoding="async"></div>{% endif %}
       <figcaption>{{ line }}</figcaption>
     </figure>
     {% endfor %}
-    <figure class="story-still story-still-buy{% if not has_film %} no-image{% endif %}">
-      {% if has_film %}{{ still_picture(5, 'Honey filling a Sadhana honey bottle') }}{% endif %}
+    <figure class="story-still story-still-buy">
+      {% if has_film %}{{ still_picture(5, 'Honey filling a Sadhana honey bottle') }}
+      {% else %}{% set ph = photos[4] %}<div class="story-print"><img src="{{ url_for('static', filename='images/story/' ~ ph[0]) }}" alt="{{ ph[1] }}" style="object-position:{{ ph[2] }}" loading="lazy" decoding="async"></div>{% endif %}
       <figcaption>{{ buy_card('still') }}</figcaption>
     </figure>
   </div>

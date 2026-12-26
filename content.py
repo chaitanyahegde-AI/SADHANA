@@ -108,5 +108,5 @@ STORY = {
     "founder_title": "From the beekeeper",
     "founder": [],          # paragraphs in your own words; the section shows once filled
     "founder_name": "",     # e.g. "Name, Honnekoppa"
-    "hive_photo": "story-hive.jpg",   # your real photo of a bee at the hive entrance
+    "hive_photo": "story/why.jpg",     # your real photo of one of the hives
 }
