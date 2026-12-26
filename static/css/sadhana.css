@@ -926,3 +926,6 @@ html.story-motion .story{margin-top:calc(-1 * var(--hdr,73px))}   /* film runs f
   .story-buy.is-on{transform:none}
   .story-cart.is-light{width:auto}
 }
+/* captions in the reel's spirit: smaller, clean sans, two tones */
+.story-line{font-family:"DM Sans",system-ui,sans-serif;font-weight:600;letter-spacing:-.01em;font-size:clamp(1.3rem,2.4vw,2.1rem);line-height:1.2;max-width:min(520px,calc(100vw - 2*var(--pad)))}
+.story-line-2{display:block}

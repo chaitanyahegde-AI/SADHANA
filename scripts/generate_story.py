@@ -61,14 +61,16 @@ NO_TEXT = "No text, no letters, no logos, no watermark, no people, no hands."
 MATCH = "Match the light, colour, lens and overall look of @style exactly."
 
 STILLS = {
-    1: f"{LOOK} A single honeybee resting on a white daisy, the bee in sharp focus on the "
-       f"flower's yellow centre, the white petals glowing in warm side light. {NO_TEXT}",
-    2: f"{LOOK} A honeybee in flight, wings softly blurred, flying towards a piece of natural "
-       f"golden honeycomb; honey slowly drips from the lower edge of the comb. {MATCH} {NO_TEXT}",
-    3: f"{LOOK} Close-up of the honeycomb: wax cells full of glistening amber honey, and honey "
-       f"gathering into one heavy drop at the lowest tip of the comb. {MATCH} {NO_TEXT}",
-    4: f"{LOOK} One single amber drop of honey falling through the air just below the tip of the "
-       f"honeycomb, caught mid-fall, sunlight glowing through the drop. {MATCH} {NO_TEXT}",
+    1: f"{LOOK} A large honeybee, warm amber and black, resting on a white daisy that fills the "
+       f"lower left of the frame, the bee big and close in sharp focus, a few soft out-of-focus "
+       f"wildflowers far behind. {NO_TEXT}",
+    2: f"{LOOK} The honeybee in flight on the left, wings softly blurred, heading right towards a "
+       f"golden honeycomb that hangs down from the top right corner of the frame, honey glistening "
+       f"on its cells. {MATCH} {NO_TEXT}",
+    3: f"{LOOK} A golden honeycomb hanging down from the top edge of the frame, glowing amber "
+       f"cells, and one heavy honey drop forming at its lowest tip in the centre. {MATCH} {NO_TEXT}",
+    4: f"{LOOK} One single amber honey drop alone in the middle of the plain pale-blue sky, caught "
+       f"mid-fall, sunlight glowing through it. Nothing else in the frame. {MATCH} {NO_TEXT}",
     5: f"{LOOK} A thin glowing stream of golden honey pours into the open Sadhana honey bottle "
        f"(cap off), the bottle partly filled, the honey glowing in the sunlight. The bottle is "
        f"exactly the real bottle in @bottle and @empty: the same clear plastic bottle, the same "
@@ -82,15 +84,15 @@ STILLS = {
 
 ONE_SHOT = "One continuous, smooth, slow camera move. No cuts, no scene change, gentle natural motion."
 CLIPS = {  # clip n goes from still n to still n + 1
-    1: f"The bee lifts off the daisy and flies towards a dripping honeycomb while the camera "
-       f"slowly glides with it. {ONE_SHOT}",
-    2: f"The camera slowly pushes in towards the honeycomb as the bee flies on, ending close on "
-       f"the cells where honey gathers at the tip. {ONE_SHOT}",
-    3: f"The honey drop swells at the tip of the comb and breaks free; the camera slowly tilts "
-       f"down with it in slow motion. {ONE_SHOT}",
-    4: f"The camera follows the falling amber drop down in slow motion as it becomes a glowing "
-       f"stream filling the open Sadhana bottle, which settles in the left third of the frame. "
-       f"The bottle and its label stay exactly the same. {ONE_SHOT}",
+    1: f"The bee lifts off the daisy and flies to the right towards a honeycomb hanging from the "
+       f"top right, the camera gliding slowly with it. {ONE_SHOT}",
+    2: f"The bee flies out of frame as the camera drifts slowly towards the hanging honeycomb, "
+       f"ending centred under its tip where a drop is forming. {ONE_SHOT}",
+    3: f"The honey drop swells at the tip and breaks free; the honeycomb rises out of frame as "
+       f"the camera follows the drop down in slow motion until it falls alone in the sky. {ONE_SHOT}",
+    4: f"The falling drop becomes a thin glowing stream pouring into the open Sadhana bottle, "
+       f"which rises into view and settles in the left third of the frame. The bottle and its "
+       f"label stay exactly the same. {ONE_SHOT}",
 }
 
 BOTTLE_REFS = [("bottle", "bottle_filled.jpg"), ("label", "label_flat.jpg"), ("empty", "bottle_empty.jpg")]
