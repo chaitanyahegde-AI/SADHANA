@@ -10,8 +10,9 @@ from db import get_db
 MAX_LEN = 1000
 
 
-def post(order_id, sender, body, auto=False):
-    """sender: 'store' or 'customer'. Returns the new message id, or None for an empty body."""
+def post(order_id, sender, body, auto=False, alert_store=False):
+    """sender: 'store' or 'customer'. Returns the new message id, or None for an empty body.
+    alert_store: also show it as unread in Admin > Messages."""
     body = (body or "").strip()[:MAX_LEN]
     if not body or sender not in ("store", "customer"):
         return None
@@ -21,7 +22,7 @@ def post(order_id, sender, body, auto=False):
         cur.execute(
             "INSERT INTO messages (order_id, sender, body, is_auto, read_by_store, read_by_customer) "
             "VALUES (%s, %s, %s, %s, %s, %s)",
-            (order_id, sender, body, int(auto), int(sender == "store"), int(sender == "customer")))
+            (order_id, sender, body, int(auto), int(sender == "store" and not alert_store), int(sender == "customer")))
         conn.commit()
         new_id = cur.lastrowid
     finally:

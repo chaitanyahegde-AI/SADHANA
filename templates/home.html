@@ -28,20 +28,22 @@
   </div>
 </section>
 
-<div class="container stats-wrap">
-  <div class="stats reveal">
+{% if stats %}<div class="container stats-wrap">
+  <div class="stats reveal" style="--n:{{ stats|length }}">
     {% for s in stats %}
-    <div class="stat"><span class="stat-num" data-count="{{ s.value }}" data-decimals="{{ s.decimals or 0 }}" data-suffix="{{ s.suffix }}">0</span><span class="stat-label">{{ s.label }}</span></div>
+    <div class="stat"><span class="stat-num" data-count="{{ s.value }}" data-decimals="{{ s.decimals or 0 }}" data-suffix="{{ s.suffix }}">{{ ("%." ~ (s.decimals or 0) ~ "f")|format(s.value|float) }}{{ s.suffix }}</span><span class="stat-label">{{ s.label }}</span></div>
     {% endfor %}
   </div>
 </div>
+
+{% endif %}
 
 {% if categories %}
 <section class="section">
   <div class="container">
     <div class="section-head reveal"><div><span class="eyebrow">Shop by category</span><h2>Find your honey</h2></div>
       <a class="btn btn-outline" href="{{ url_for('products_page') }}">View all products</a></div>
-    <div class="grid grid-4 stagger">
+    <div class="grid grid-4 cat-grid stagger">
       {% for c in categories %}
       <a class="cat-tile reveal" href="{{ url_for('products_page', category=c.slug) }}">
         {{ ui.photo(c.image, '') }}
@@ -57,8 +59,8 @@
 
 <section class="section">
   <div class="container">
-    <div class="section-head reveal"><div><span class="eyebrow">Featured</span><h2>Loved by our customers</h2></div>
-      <a class="btn btn-ghost" href="{{ url_for('products_page', sort='rating') }}">Top rated <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>
+    <div class="section-head reveal"><div><span class="eyebrow">Featured</span><h2>{{ 'Loved by our customers' if testimonials else 'Fresh from the shelf' }}</h2></div>
+      <a class="btn btn-ghost" href="{{ url_for('products_page') }}">See all <i class="bi bi-arrow-right" aria-hidden="true"></i></a></div>
     <div class="grid grid-4 stagger">
       {% for p in featured %}<div class="reveal">{{ ui.product_card(p) }}</div>{% endfor %}
     </div>

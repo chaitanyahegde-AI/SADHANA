@@ -14,7 +14,7 @@
   <div class="card card-pad"><h3>Items</h3>
     {% for it in order['items'] %}<div class="sum-row"><span>{{ it.product_name }} &times; {{ it.quantity }}</span><span class="num">{{ fmt(it.price_per_unit * it.quantity) }}</span></div>{% endfor %}
     <div class="sum-row"><span>Delivery</span><span class="num">{{ 'Free' if not order.shipping_fee else fmt(order.shipping_fee) }}</span></div>
-    {% if order.tax %}<div class="sum-row"><span>Tax</span><span class="num">{{ fmt(order.tax) }}</span></div>{% endif %}
+    {% if order.tax %}<div class="sum-row"><span>Tax (GST)</span><span class="num">{{ fmt(order.tax) }}</span></div>{% endif %}
     <div class="sum-row sum-total"><span>Total</span><span class="num">{{ order.total_fmt }}</span></div>
     <p class="small muted" style="margin:12px 0 0"><i class="bi bi-geo-alt" aria-hidden="true"></i> {{ order.shipping_address }}</p>
     {% if order.order_status == 'pending_payment' %}<a class="btn btn-primary btn-block" style="margin-top:16px" href="{{ url_for('pay_page', token=order.pay_token) }}">Pay {{ order.total_fmt }}</a>{% endif %}

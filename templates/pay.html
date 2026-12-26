@@ -4,7 +4,7 @@
 <div class="container narrow section">
   <div class="checkout-steps"><span><span class="n">1</span>Cart</span><i class="bi bi-chevron-right" aria-hidden="true"></i><span><span class="n">2</span>Address</span><i class="bi bi-chevron-right" aria-hidden="true"></i><span class="on" aria-current="step"><span class="n">3</span>Payment</span></div>
   <h1 style="font-size:clamp(1.8rem,3vw,2.4rem)">Pay for order <span class="grad-text">{{ order.order_code }}</span></h1>
-  {% if just_paid %}<div class="alert alert-success" role="status"><i class="bi bi-check-circle" aria-hidden="true"></i>Thank you. We are confirming your payment. You will see the update on your order page shortly.</div>{% endif %}
+  {% if just_paid and order.order_status != 'cancelled' %}<div class="alert alert-success" role="status"><i class="bi bi-check-circle" aria-hidden="true"></i>Thank you. We are confirming your payment. You will see the update on your order page shortly.</div>{% endif %}
   {% if pending and order.order_status == 'pending_payment' %}<div class="alert alert-info" role="status"><i class="bi bi-hourglass-split" aria-hidden="true"></i>Your bank is still confirming the payment. This page checks again by itself. Please don't pay twice.</div>
   <meta http-equiv="refresh" content="10;url={{ url_for('pay_page', token=order.pay_token, status='pending') }}">{% endif %}
   {% if cancelled %}<div class="alert alert-warn" role="status"><i class="bi bi-info-circle" aria-hidden="true"></i>Payment was cancelled. You can try again below.</div>{% endif %}
@@ -19,7 +19,9 @@
     <div class="sum-row small"><span>Status</span>{{ ui.status_badge(order.order_status) }}</div>
   </div>
 
-  {% if order.order_status != 'pending_payment' %}
+  {% if order.order_status == 'cancelled' %}
+    <div class="card card-pad center"><h2 style="font-size:1.4rem">This order was cancelled</h2><p class="muted">{% if order.payment_ref %}Your payment reached us after that. We will refund it to the account you paid from.{% else %}Please do not pay for it. If you already have, message us on your order page and we will refund you.{% endif %}</p><a class="btn btn-primary" href="{{ url_for('track', token=order.pay_token) }}">Go to your order</a></div>
+  {% elif order.order_status != 'pending_payment' %}
     <div class="card card-pad center"><div class="success-mark"><i class="bi bi-check-lg" aria-hidden="true"></i></div><h2 style="font-size:1.4rem">Payment received</h2><p class="muted">Nothing more to pay.</p><a class="btn btn-primary" href="{{ url_for('track', token=order.pay_token) }}">Track your order</a></div>
   {% else %}
     {% if phonepe %}

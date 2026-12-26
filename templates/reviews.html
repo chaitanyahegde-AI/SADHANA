@@ -9,6 +9,7 @@
 <div class="container" style="padding-bottom:64px">
   <div class="grid" style="grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:32px;align-items:start" data-reviews-grid>
     <aside style="display:grid;gap:24px" class="reviews-side">
+      {% if r.count %}
       <div class="card card-pad">
         <div class="center"><span class="stat-num">{{ '%.1f'|format(r.avg) }}</span>{{ ui.stars(r.avg) }}
           <p class="small muted" style="margin:4px 0 16px">{{ r.count }} review{{ '' if r.count == 1 else 's' }}</p></div>
@@ -17,6 +18,7 @@
           <span>{{ star }} <i class="bi bi-star-fill" style="color:#D97706" aria-hidden="true"></i></span><div class="bar"><i style="width:{{ (n / r.count * 100) if r.count else 0 }}%"></i></div><span class="muted">{{ n }}</span></a>
         {% endfor %}
       </div>
+      {% endif %}
       {% if r.products %}
       <div class="card card-pad">
         <h3 style="font-size:1rem">By product</h3>

@@ -2,6 +2,7 @@
 .env file that is NOT committed). Nothing in here is ever sent to the browser.
 """
 import os
+import secrets
 from decimal import Decimal
 
 try:
@@ -16,11 +17,20 @@ def _bool(name, default=False):
 
 
 # ---------------------------------------------------------------- Flask / site
-SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "dev-only-change-me")
 # Public https URL of the site, used to build "Pay Now" / tracking links.
 # Your site's address. On Render it is filled in automatically (RENDER_EXTERNAL_URL).
 PUBLIC_BASE_URL = (os.environ.get("PUBLIC_BASE_URL") or os.environ.get("RENDER_EXTERNAL_URL")
                    or "http://localhost:5000").rstrip("/")
+HTTPS = PUBLIC_BASE_URL.startswith("https://")
+# Behind a host's proxy (Render, nginx) the visitor's address comes in a header. Believe it only there:
+# anywhere else, a visitor could write their own and dodge the limits on sign-in attempts.
+BEHIND_PROXY = _bool("BEHIND_PROXY", bool(os.environ.get("RENDER")) or HTTPS)
+# Signs the login cookie. Online it must be set; on your computer a random one is fine.
+SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "")
+if not SECRET_KEY or SECRET_KEY == "dev-only-change-me":
+    if HTTPS:
+        raise RuntimeError("Set FLASK_SECRET_KEY (a long random text) before putting the shop online.")
+    SECRET_KEY = secrets.token_urlsafe(32)
 STORE_NAME = os.environ.get("STORE_NAME", "Sadhana Honey")
 PORT = int(os.environ.get("PORT", "5000"))
 

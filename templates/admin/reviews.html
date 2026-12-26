@@ -16,7 +16,7 @@
     <td class="small">{{ rv.review_date|dt }}</td>
     <td><div class="admin-actions">
       <form method="post" action="{{ url_for('admin_review_action', review_id=rv.review_id, action='show' if rv.is_hidden else 'hide') }}">{{ ui.csrf() }}<button class="btn btn-sm btn-outline">{{ 'Show' if rv.is_hidden else 'Hide' }}</button></form>
-      <form method="post" action="{{ url_for('admin_review_action', review_id=rv.review_id, action='delete') }}" onsubmit="return confirm('Delete this review for good?')">{{ ui.csrf() }}<button class="btn btn-sm btn-ghost">Delete</button></form>
+      <form method="post" action="{{ url_for('admin_review_action', review_id=rv.review_id, action='delete') }}" data-confirm="Delete this review for good?">{{ ui.csrf() }}<button class="btn btn-sm btn-ghost">Delete</button></form>
     </div></td></tr>
   {% else %}<tr><td colspan="5" class="muted">No reviews here.</td></tr>{% endfor %}</tbody></table></div>
 <p class="small muted" style="margin-top:8px">Hidden reviews stay saved but are not shown in the shop or counted in star ratings.</p>

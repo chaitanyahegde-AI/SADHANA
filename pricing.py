@@ -132,7 +132,7 @@ def normalise_items(items):
         try:
             pid = int(it.get("product_id"))
             qty = int(it.get("qty", it.get("quantity", 1)))
-        except (TypeError, ValueError, AttributeError):
+        except (TypeError, ValueError, AttributeError, OverflowError):
             raise QuoteError("Invalid cart item.")
         if qty < 1 or qty > MAX_QTY:
             raise QuoteError(f"Quantity must be between 1 and {MAX_QTY}.")
@@ -146,7 +146,8 @@ def normalise_items(items):
 
 def quote(cur, items, country="IN", preferred_currency=None, delivery="standard"):
     """cur: a plain (tuple) cursor. Returns a dict with lines and totals in the order currency."""
-    country = (country or config.HOME_COUNTRY).upper()
+    country = str(country or config.HOME_COUNTRY).upper()
+    preferred_currency, delivery = str(preferred_currency or "") or None, str(delivery or "standard")
     merged = normalise_items(items)
 
     placeholders = ",".join(["%s"] * len(merged))

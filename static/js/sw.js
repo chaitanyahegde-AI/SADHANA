@@ -2,7 +2,7 @@
    - Pages always come fresh from the server (prices, stock and carts must never be stale).
    - If there is no internet, a friendly "You're offline" page shows instead of Chrome's error.
    - Images, styles and scripts are kept on the phone so the app opens fast. */
-var CACHE = "sadhana-v2";
+var CACHE = "sadhana-v3";
 var OFFLINE = "/offline";
 
 self.addEventListener("install", function (e) {

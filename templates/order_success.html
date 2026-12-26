@@ -10,7 +10,7 @@
   <div class="card card-pad" style="text-align:left;margin:32px 0">
     {% for it in order['items'] %}<div class="sum-row"><span>{{ it.product_name }} &times; {{ it.quantity }}</span><span class="num">{{ fmt(it.price_per_unit * it.quantity) }}</span></div>{% endfor %}
     <div class="sum-row"><span>Delivery</span><span class="num">{{ 'Free' if not order.shipping_fee else fmt(order.shipping_fee) }}</span></div>
-    {% if order.tax %}<div class="sum-row"><span>Tax</span><span class="num">{{ fmt(order.tax) }}</span></div>{% endif %}
+    {% if order.tax %}<div class="sum-row"><span>Tax (GST)</span><span class="num">{{ fmt(order.tax) }}</span></div>{% endif %}
     <div class="sum-row sum-total"><span>Total</span><span class="num">{{ order.total_fmt }}</span></div>
     <p class="small muted" style="margin:12px 0 0">Delivering to {{ order.shipping_address }}</p>
   </div>

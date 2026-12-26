@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS customers (
     address        TEXT,
     country        CHAR(2),
     preferred_lang VARCHAR(10) NOT NULL DEFAULT 'en',
+    email_verified TINYINT(1) NOT NULL DEFAULT 0,    -- 1 = Google confirmed that this email is theirs
     created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_customers_phone_e164 (phone_e164)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -68,6 +69,7 @@ CREATE TABLE IF NOT EXISTS orders (
                       -- pending_payment | paid | shipped | delivered | cancelled
     customer_name     VARCHAR(255),
     phone_e164        VARCHAR(20),
+    contact_email     VARCHAR(255),                  -- where updates about this order go
     shipping_address  TEXT,
     country           CHAR(2) NOT NULL DEFAULT 'IN',
     currency          CHAR(3) NOT NULL DEFAULT 'INR',

@@ -13,6 +13,7 @@ import logging
 import smtplib
 import threading
 from email.message import EmailMessage
+from urllib.parse import urlsplit
 
 import config
 from db import get_db
@@ -29,11 +30,26 @@ def email_enabled():
     return bool(config.SMTP_HOST and config.SMTP_FROM)
 
 
+# The browsers' own notification services. Our server calls this address, so nothing else is accepted.
+PUSH_HOSTS = ("fcm.googleapis.com", "push.services.mozilla.com", "push.apple.com", "notify.windows.com")
+
+
+def push_host_ok(endpoint):
+    try:
+        url = urlsplit(endpoint)
+        host, port = (url.hostname or "").lower(), url.port
+    except ValueError:
+        return False
+    return (url.scheme == "https" and port in (None, 443) and not url.username
+            and any(host == h or host.endswith("." + h) for h in PUSH_HOSTS))
+
+
 def save_subscription(order_id, sub):
     """sub = the browser's PushSubscription JSON: {endpoint, keys: {p256dh, auth}}."""
-    endpoint = str((sub or {}).get("endpoint") or "")[:600]
-    keys = (sub or {}).get("keys") or {}
-    if not endpoint.startswith("https://") or not keys.get("p256dh") or not keys.get("auth"):
+    sub = sub if isinstance(sub, dict) else {}
+    endpoint = str(sub.get("endpoint") or "")[:600]
+    keys = sub.get("keys") if isinstance(sub.get("keys"), dict) else {}
+    if not push_host_ok(endpoint) or not keys.get("p256dh") or not keys.get("auth"):
         return False
     conn = get_db()
     cur = conn.cursor()
@@ -63,7 +79,8 @@ def _order_contact(order_id):
     conn = get_db()
     cur = conn.cursor(dictionary=True)
     try:
-        cur.execute("""SELECT o.order_id, o.order_code, o.pay_token, o.customer_name, c.email
+        cur.execute("""SELECT o.order_id, o.order_code, o.pay_token, o.customer_name,
+                              COALESCE(o.contact_email, c.email) AS email
                        FROM orders o LEFT JOIN customers c ON c.customer_id = o.customer_id
                        WHERE o.order_id=%s""", (order_id,))
         order = cur.fetchone()

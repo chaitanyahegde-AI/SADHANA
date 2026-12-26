@@ -8,7 +8,7 @@
 <div class="card card-pad demo-note" role="region" aria-label="Demo data">
   <div><b style="color:var(--ink)"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Sample data is still in your shop</b>
     <p class="small muted" style="margin:4px 0 0">{{ demo.customers }} fake customers, {{ demo.orders }} orders and {{ demo.reviews }} reviews (all with @example.com emails) were added when the shop was first set up. Remove them before you go live. Your products stay.</p></div>
-  <form method="post" action="{{ url_for('admin_remove_demo') }}" onsubmit="return confirm('Remove all sample customers, orders and reviews? Real ones are not touched.')">{{ ui.csrf() }}<button class="btn btn-primary btn-sm">Remove sample data</button></form>
+  <form method="post" action="{{ url_for('admin_remove_demo') }}" data-confirm="Remove all sample customers, orders and reviews? Real ones are not touched.">{{ ui.csrf() }}<button class="btn btn-primary btn-sm">Remove sample data</button></form>
 </div>
 {% endif %}
 <div class="grid grid-4">

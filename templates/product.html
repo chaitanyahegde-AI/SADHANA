@@ -23,7 +23,7 @@
     <h1>{{ product.name }}</h1>
     <p>{{ ui.stars(product.avg_rating, product.review_count) }} {% if product.review_count %}<a class="small" href="#reviews">Read reviews</a>{% endif %}</p>
     {{ ui.price(product) }}
-    <p class="small muted" style="margin-top:4px">Inclusive of all taxes. {% if product.price >= free_shipping_above %}Free delivery.{% else %}Free delivery above {{ free_shipping_above|inr }}.{% endif %}</p>
+    <p class="small muted" style="margin-top:4px">5% GST and delivery are added at checkout. {% if product.price >= free_shipping_above %}Free delivery.{% else %}Free delivery above {{ free_shipping_above|inr }}.{% endif %}</p>
     {% if product.short_desc %}<p class="lead" style="margin-top:16px">{{ product.short_desc }}</p>{% endif %}
     {% if product.in_stock %}
       {% if product.low_stock %}<p class="badge b-amber">Only {{ product.stock }} left</p>{% else %}<p class="badge b-green"><i class="bi bi-check2" aria-hidden="true"></i>In stock</p>{% endif %}
@@ -38,7 +38,7 @@
     {% endif %}
     <form method="post" action="{{ url_for('wishlist_toggle', product_id=product.product_id) }}" style="margin-bottom:20px">{{ ui.csrf() }}
       {% set saved = product.product_id in wishlist_ids() %}
-      <button class="btn btn-ghost btn-sm" type="submit" aria-pressed="{{ 'true' if saved else 'false' }}"><i class="bi {{ 'bi-heart-fill' if saved else 'bi-heart' }}" aria-hidden="true"></i>{{ 'Saved to wishlist' if saved else 'Save to wishlist' }}</button>
+      <button class="btn btn-ghost btn-sm" style="padding-left:0" type="submit" aria-pressed="{{ 'true' if saved else 'false' }}"><i class="bi {{ 'bi-heart-fill' if saved else 'bi-heart' }}" aria-hidden="true"></i>{{ 'Saved to wishlist' if saved else 'Save to wishlist' }}</button>
     </form>
     <div class="card card-pad">
       <b style="color:var(--ink)"><i class="bi bi-truck" aria-hidden="true"></i> Check delivery date</b>
@@ -78,13 +78,15 @@
 <section class="section" id="reviews" style="padding-top:0">
   <div class="container">
     <h2>Customer reviews</h2>
+    {% if product.review_count %}
     <div class="rating-summary card card-pad" style="margin-bottom:24px">
       <div class="center"><span class="stat-num">{{ '%.1f'|format(product.avg_rating) }}</span>{{ ui.stars(product.avg_rating) }}<p class="small muted" style="margin:4px 0 0">{{ product.review_count }} review{{ '' if product.review_count == 1 else 's' }}</p></div>
       <div>{% for star in (5,4,3,2,1) %}{% set n = product.rating_dist[star] %}
         <div style="display:grid;grid-template-columns:44px 1fr 32px;gap:10px;align-items:center;font-size:.85rem"><span>{{ star }} <i class="bi bi-star-fill" style="color:#D97706" aria-hidden="true"></i></span><div class="bar"><i style="width:{{ (n / product.review_count * 100) if product.review_count else 0 }}%"></i></div><span class="muted">{{ n }}</span></div>
       {% endfor %}</div>
     </div>
-    <div class="grid" style="grid-template-columns:1.3fr 1fr;gap:32px">
+    {% endif %}
+    <div class="grid pd-reviews">
       <div>
         {% for r in product.reviews %}
         <div class="review">{{ ui.stars(r.rating) }}<p style="margin:6px 0">{{ r.comment }}</p><span class="small muted">{{ r.name }} &middot; {{ r.review_date|dt }}{% if r.verified %} &middot; <span class="verified"><i class="bi bi-patch-check-fill" aria-hidden="true"></i> Verified buyer</span>{% endif %}</span></div>

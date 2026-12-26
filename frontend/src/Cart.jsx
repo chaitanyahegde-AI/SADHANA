@@ -122,7 +122,7 @@ export default function Cart({ initial }) {
         ) : (
           <p className="small b-green badge" style={{ marginTop: 12 }}><i className="bi bi-check2" aria-hidden="true" />You get free delivery</p>
         )}
-        <div className="sum-row sum-total" aria-live="polite"><span>Estimated total</span><span className="num">{cart.total}</span></div>
+        <div className="sum-row sum-total" aria-live="polite"><span>Total before GST</span><span className="num">{cart.total}</span></div>
         <a className={"btn btn-primary btn-lg btn-block" + (updating ? " rx-wait" : "")} href={cart.checkout_url} style={{ marginTop: 16 }}
           aria-disabled={updating} onClick={(e) => { if (updating) e.preventDefault(); }}>
           {updating ? "Updating..." : <>Checkout <i className="bi bi-arrow-right" aria-hidden="true" /></>}

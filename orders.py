@@ -117,17 +117,26 @@ def load_order(order_id=None, pay_token=None):
         conn.close()
 
 
+ACCOUNT = "(password IS NOT NULL OR email_verified = 1)"
+
+
 def _find_or_create_customer(cur, c, session_email):
-    row = None
+    """The customer record for this order. A guest's order never joins somebody's account: typing an email
+    or phone number does not prove it is yours, and an account shows its orders and addresses."""
+    row, email = None, c["email"]
     if session_email:
         cur.execute("SELECT customer_id FROM customers WHERE email=%s", (session_email,))
         row = cur.fetchone()
-    if not row:
-        cur.execute("SELECT customer_id FROM customers WHERE phone_e164=%s ORDER BY customer_id LIMIT 1",
-                    (c["phone_e164"],))
-        row = cur.fetchone()
-    if not row and c["email"]:
-        cur.execute("SELECT customer_id FROM customers WHERE email=%s", (c["email"],))
+    if not row and email:
+        cur.execute(f"SELECT customer_id, {ACCOUNT} FROM customers WHERE email=%s", (email,))
+        found = cur.fetchone()
+        if found and found[1]:
+            email = None                      # belongs to an account: the order keeps it as contact_email only
+        else:
+            row = found
+    if not row and not email:
+        cur.execute(f"SELECT customer_id FROM customers WHERE phone_e164=%s AND email IS NULL AND NOT {ACCOUNT} "
+                    "ORDER BY customer_id LIMIT 1", (c["phone_e164"],))
         row = cur.fetchone()
 
     if row:
@@ -141,7 +150,7 @@ def _find_or_create_customer(cur, c, session_email):
         cur.execute(
             "INSERT INTO customers (name, email, phone, phone_e164, address, country, preferred_lang) "
             "VALUES (%s, %s, %s, %s, %s, %s, %s)",
-            (c["name"], c["email"], c["phone_e164"].lstrip("+"), c["phone_e164"], c["full_address"],
+            (c["name"], email, c["phone_e164"].lstrip("+"), c["phone_e164"], c["full_address"],
              c["country"], c["lang"]))
         customer_id = cur.lastrowid
     return customer_id
@@ -172,7 +181,8 @@ def create_order(payload, ip=None, user_agent=None, session_email=None):
     Returns the saved order dict."""
     if not isinstance(payload, dict):
         raise OrderError("Invalid request.")
-    c = validate_customer(payload.get("customer") or {})
+    customer = payload.get("customer")
+    c = validate_customer(customer if isinstance(customer, dict) else {})
 
     conn = get_db()
     cur = conn.cursor()
@@ -184,10 +194,10 @@ def create_order(payload, ip=None, user_agent=None, session_email=None):
         pay_token = secrets.token_urlsafe(24)
         cur.execute(
             "INSERT INTO orders (customer_id, order_status, pay_token, customer_name, phone_e164, "
-            "shipping_address, country, currency, fx_rate, subtotal, shipping_fee, tax, total, "
+            "contact_email, shipping_address, country, currency, fx_rate, subtotal, shipping_fee, tax, total, "
             "delivery_option, preferred_lang) "
-            "VALUES (%s, 'pending_payment', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-            (customer_id, pay_token, c["name"], c["phone_e164"], c["full_address"], q["country"],
+            "VALUES (%s, 'pending_payment', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            (customer_id, pay_token, c["name"], c["phone_e164"], c["email"], c["full_address"], q["country"],
              q["currency"], q["fx_rate"], q["subtotal"], q["shipping"], q["tax"], q["total"],
              q["delivery"], c["lang"]))
         order_id = cur.lastrowid
@@ -198,8 +208,12 @@ def create_order(payload, ip=None, user_agent=None, session_email=None):
             "INSERT INTO order_items (order_id, product_id, product_name, quantity, price_per_unit) "
             "VALUES (%s, %s, %s, %s, %s)",
             [(order_id, ln["product_id"], ln["name"], ln["qty"], ln["unit_price"]) for ln in q["lines"]])
-        cur.executemany("UPDATE products SET stock = GREATEST(stock - %s, 0) WHERE product_id=%s",
-                        [(ln["qty"], ln["product_id"]) for ln in q["lines"]])
+        # Take the stock only if it is still there: two people may be buying the last bottle right now.
+        for ln in sorted(q["lines"], key=lambda ln: ln["product_id"]):
+            cur.execute("UPDATE products SET stock = stock - %s WHERE product_id=%s AND stock >= %s",
+                        (ln["qty"], ln["product_id"], ln["qty"]))
+            if cur.rowcount != 1:
+                raise OrderError(f"Sorry, {ln['name']} was just sold. Please check your cart and try again.")
         cur.execute("INSERT INTO order_events (order_id, status, note) VALUES (%s, 'pending_payment', 'Order placed')",
                     (order_id,))
         if session_email:
@@ -289,6 +303,32 @@ def mark_paid(order_id, method, ref=None, amount=None, currency=None):
         conn.close()
 
     notify_paid(load_order(order_id))
+    return True
+
+
+def record_late_payment(order_id, method, ref, amount, currency):
+    """Money that arrived after the order was cancelled: keep a record once, and tell both sides."""
+    conn = get_db()
+    cur = conn.cursor()
+    try:
+        cur.execute("UPDATE orders SET payment_method=%s, payment_ref=%s WHERE order_id=%s "
+                    "AND order_status='cancelled' AND payment_ref IS NULL", (method, ref, order_id))
+        if cur.rowcount != 1:
+            conn.rollback()
+            return False
+        cur.execute("INSERT INTO payments (order_id, payment_method, payment_status, amount, currency, provider_ref) "
+                    "VALUES (%s, %s, 'Refund due', %s, %s, %s)", (order_id, method, amount, currency, ref))
+        add_event(cur, order_id, "cancelled", "Paid after cancelling: refund due")
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        cur.close()
+        conn.close()
+    messages.post(order_id, "store", (
+        f"We received {pricing.format_money(amount, currency)} after this order was cancelled. "
+        "We will refund it to the account you paid from."), auto=True, alert_store=True)
     return True
 
 

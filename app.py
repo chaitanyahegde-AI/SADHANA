@@ -1,4 +1,5 @@
-﻿import hmac
+﻿import hashlib
+import hmac
 import json
 import logging
 import os
@@ -9,7 +10,10 @@ from collections import defaultdict, deque
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from functools import wraps
+from urllib.parse import urlsplit
 
+import mysql.connector
+from authlib.integrations.base_client import OAuthError
 from authlib.integrations.flask_client import OAuth
 from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, request,
                    session, url_for)
@@ -35,8 +39,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 app = Flask(__name__)
 app.secret_key = config.SECRET_KEY
 app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 60 * 60 * 24 * 7
-# Behind a reverse proxy (Render, Railway, nginx, Cloudflare) so request.remote_addr is the real client.
-app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+app.config["MAX_CONTENT_LENGTH"] = 256 * 1024          # no page sends more than this
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=config.HTTPS)
+if config.BEHIND_PROXY:                                # so request.remote_addr is the real visitor
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 
 oauth = OAuth(app)
 oauth.register(
@@ -113,10 +119,49 @@ def current_customer():
             conn = get_db()
             cur = conn.cursor(dictionary=True)
             cur.execute("SELECT * FROM customers WHERE email=%s", (session["user"],))
-            g.customer = cur.fetchone()
+            row = cur.fetchone()
             cur.close()
             conn.close()
+            if row and _same(session.get("user_key"), _customer_key(row)):
+                g.customer = row
+            else:                                      # password changed since, or the account is gone
+                _sign_out_customer()
     return g.customer
+
+
+def _same(a, b):
+    """Compare two secrets safely, in any language."""
+    return hmac.compare_digest(str(a or "").encode("utf-8"), str(b or "").encode("utf-8"))
+
+
+def _key(*parts):
+    return hmac.new(str(app.secret_key).encode(), "|".join(map(str, parts)).encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+
+
+def _customer_key(cust):
+    """Goes in the login cookie. It changes with the password, so a new password signs out every other device."""
+    return _key("customer", cust["customer_id"], cust.get("password") or "")
+
+
+def _admin_key():
+    return _key("admin", config.ADMIN_USERNAME, config.ADMIN_PASSWORD)
+
+
+def _sign_in_customer(email):
+    """Start a customer's session from their saved record."""
+    cust = _query("SELECT * FROM customers WHERE email=%s", (email,), one=True)
+    session["user"], session["user_fullname"] = cust["email"], cust["name"]
+    session["user_key"] = _customer_key(cust)
+    g.pop("customer", None)
+
+
+def _sign_out_customer():
+    for name in ("user", "user_fullname", "user_key"):
+        session.pop(name, None)
+
+
+def _sign_in_admin():
+    session["admin"], session["admin_key"] = True, _admin_key()
 
 
 def wishlist_ids():
@@ -184,6 +229,7 @@ def inject_globals():
         "free_shipping_above": config.FREE_SHIPPING_ABOVE_INR,
         "google_login": bool(os.environ.get("GOOGLE_CLIENT_ID")),
         "content": content,
+        "csp_nonce": csp_nonce,
     }
 
 
@@ -192,8 +238,53 @@ def inject_globals():
 # =====================================================================
 def check_csrf():
     sent = request.form.get("csrf") or request.headers.get("X-CSRF-Token") or ""
-    if not hmac.compare_digest(sent, session.get("csrf", "")):
+    if not session.get("csrf") or not _same(sent, session["csrf"]):
         abort(400, "Your session expired. Please reload the page and try again.")
+
+
+def csp_nonce():
+    """Marks our own inline script, so the browser refuses any other."""
+    if "csp_nonce" not in g:
+        g.csp_nonce = secrets.token_urlsafe(16)
+    return g.csp_nonce
+
+
+PRIVATE_PATHS = ("/pay/", "/track/", "/order-success/", "/checkout", "/account", "/dashboard", "/admin", "/api/")
+
+
+@app.after_request
+def security_headers(res):
+    h = res.headers
+    h.setdefault("X-Content-Type-Options", "nosniff")
+    h.setdefault("X-Frame-Options", "DENY")
+    h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")    # order links carry a private code
+    h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    nonce = f" 'nonce-{g.csp_nonce}'" if "csp_nonce" in g else ""
+    h.setdefault("Content-Security-Policy", (
+        f"default-src 'self'; script-src 'self'{nonce}; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; "
+        "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://*.phonepe.com"))
+    if config.HTTPS:
+        h.setdefault("Strict-Transport-Security", "max-age=31536000")
+    if request.path.startswith(PRIVATE_PATHS):                            # never kept by the browser or Google
+        h["Cache-Control"] = "no-store"
+        h["X-Robots-Tag"] = "noindex, nofollow"
+    return res
+
+
+@app.before_request
+def admin_session_check():
+    if session.get("admin") and not _same(session.get("admin_key"), _admin_key()):
+        session.pop("admin", None)                                        # the admin password was changed
+
+
+# Old links that change something with a plain click. Another website must not be able to trigger them.
+CLICK_ACTIONS = {"add_to_cart", "buy_now", "remove_from_cart", "logout", "admin_logout"}
+
+
+@app.before_request
+def block_cross_site_clicks():
+    if request.endpoint in CLICK_ACTIONS and request.headers.get("Sec-Fetch-Site") == "cross-site":
+        return redirect(url_for("home"))
 
 
 @app.before_request
@@ -235,8 +326,24 @@ def login_required(view):
 def _int(value, default=None):
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
+
+
+def _local_path(target):
+    """target if it is a page of this site, else None. Stops links that bounce visitors to other sites."""
+    target = target or ""
+    if not target.startswith("/") or target.startswith("//") or "\\" in target or any(ord(ch) < 32 for ch in target):
+        return None
+    return target
+
+
+def _back(default=None):
+    """The page of this site the visitor came from."""
+    ref = urlsplit(request.referrer or "")
+    if ref.netloc != request.host:
+        return default
+    return _local_path(ref.path + (f"?{ref.query}" if ref.query else "")) or default
 
 
 # =====================================================================
@@ -248,7 +355,8 @@ def home():
     stats = []
     for s in content.STATS:
         value = s.get("value") if s.get("key") is None else stats_db.get(s["key"], 0)
-        stats.append({**s, "value": value})
+        if value:                                      # nothing to show yet (no orders, no reviews): leave it out
+            stats.append({**s, "value": value})
     return render_template(
         "home.html",
         categories=catalog.categories(),
@@ -363,6 +471,19 @@ def our_story():
     return render_template("our_story.html", S=S, sizes=sizes, frames=story_frames())
 
 
+HEJJENU_SLUG = "hejjenu-wild-rock-bee-honey-500-ml"
+
+
+@app.route("/hejjenu")
+def hejjenu():
+    """Landing page for the 500 ml Hejjenu bottle. Price, stock and facts come from its product record."""
+    product = catalog.get_product(HEJJENU_SLUG)
+    if not product or not product.get("is_active", 1):
+        abort(404)
+    return render_template("hejjenu.html", p=product, facts=dict(product["details_list"]),
+                           shipping=config.DOMESTIC_SHIPPING_INR)
+
+
 @app.get("/api/delivery-estimate")
 def delivery_estimate():
     return jsonify(catalog.delivery_estimate(request.args.get("pincode")))
@@ -371,7 +492,9 @@ def delivery_estimate():
 @app.post("/newsletter")
 def newsletter():
     email = (request.form.get("email") or "").strip().lower()[:255]
-    if not order_service.EMAIL_RE.match(email):
+    if rate_limited(f"newsletter:{request.remote_addr}", 10, 3600):
+        flash("Too many tries. Please come back later.", "error")
+    elif not order_service.EMAIL_RE.match(email):
         flash("Please enter a valid email address.", "error")
     else:
         conn = get_db()
@@ -381,7 +504,7 @@ def newsletter():
         cur.close()
         conn.close()
         flash("Thank you. You're on the list for new harvests and offers.", "success")
-    return redirect((request.referrer or url_for("home")) + "#newsletter")
+    return redirect(_back(url_for("home")) + "#newsletter")
 
 
 # =====================================================================
@@ -395,7 +518,8 @@ def _cart_add(product_id, qty):
             item["qty"] = min(50, item["qty"] + qty)
             break
     else:
-        cart.append({"product_id": product_id, "qty": qty})
+        if len(cart) < pricing.MAX_LINES:
+            cart.append({"product_id": product_id, "qty": qty})
     session.modified = True
 
 
@@ -433,7 +557,7 @@ def cart_add():
     if request.headers.get("X-Requested-With") == "fetch":   # the product book adds without leaving the page
         return jsonify(ok=True, count=sum(int(i.get("qty", 1)) for i in cart_items()))
     flash("Added to your cart.", "success")
-    return redirect(request.form.get("next") or request.referrer or url_for("cart"))
+    return redirect(_local_path(request.form.get("next")) or _back(url_for("cart")))
 
 
 @app.post("/cart/update")
@@ -515,7 +639,9 @@ def checkout_page():
 
 @app.post("/checkout/quote")
 def checkout_quote():
-    data = request.get_json(silent=True) or {}
+    data = _json_dict()
+    if rate_limited(f"quote:{request.remote_addr}", 120, 600):
+        return jsonify({"ok": False, "error": "Please wait a moment and try again."}), 429
     conn = get_db()
     cur = conn.cursor()
     try:
@@ -540,10 +666,12 @@ def checkout_submit():
     if rate_limited(f"checkout:{ip}", config.CHECKOUT_RATE_LIMIT, config.CHECKOUT_RATE_WINDOW):
         return jsonify({"ok": False, "error": "Too many orders from your network. Please try again later."}), 429
 
+    payload = _json_dict()                             # outside the try: an oversized request stops here
     try:
         order = order_service.create_order(
-            request.get_json(silent=True), ip=ip,
-            user_agent=request.headers.get("User-Agent"), session_email=session.get("user"))
+            payload, ip=ip,
+            user_agent=request.headers.get("User-Agent"),
+            session_email=(current_customer() or {}).get("email"))
     except (order_service.OrderError, pricing.QuoteError) as e:
         return jsonify({"ok": False, "error": str(e)}), 400
     except Exception:
@@ -583,7 +711,7 @@ def order_success(token):
 @app.get("/pay/<token>")
 def pay_page(token):
     order = _order_or_404(token)
-    if order["order_status"] == "pending_payment" and _phonepe_attempt(order):
+    if _payment_open(order) and _phonepe_attempt(order):
         _phonepe_reconcile(order)                     # customer came back: maybe it is paid already
         order = _order_or_404(token)
     upi = qr = None
@@ -609,6 +737,8 @@ UPI_ID_RE = re.compile(r"^[a-z0-9.\-_]{2,256}@[a-z][a-z0-9]{1,63}$")
 def pay_submit_utr(token):
     """Customer tells us their UPI transaction reference so the owner can match it."""
     order = _order_or_404(token)
+    if rate_limited(f"utr:{token}", 10, 600):
+        abort(429)
     utr = re.sub(r"[^A-Za-z0-9]", "", request.form.get("utr", ""))[:40]
     upi_id = (request.form.get("upi_id") or "").strip().lower()[:100]
     if upi_id and not UPI_ID_RE.match(upi_id):
@@ -636,6 +766,12 @@ def _phonepe_attempt(order):
     return sid if payments.order_code_from_merchant_id(sid) == order["order_code"] else None
 
 
+def _payment_open(order):
+    """Could PhonePe still have news? Yes while unpaid, and after a cancel until a late payment is recorded."""
+    return order["order_status"] == "pending_payment" or (
+        order["order_status"] == "cancelled" and not order.get("payment_ref"))
+
+
 def _phonepe_reconcile(order, merchant_order_id=None):
     """Ask PhonePe for the real state and mark the order paid if it is. Returns the state or None.
     Never trusts the browser or the webhook body for the amount."""
@@ -651,7 +787,7 @@ def _phonepe_reconcile(order, merchant_order_id=None):
         if st["amount"] != payments.to_minor_units(order["total"]) or order["currency"] != "INR":
             log.error("PhonePe amount mismatch for %s: got %s paise", order["order_code"], st["amount"])
             return "MISMATCH"
-        if order["order_status"] == "pending_payment":
+        if _payment_open(order):
             conn = get_db()
             cur = conn.cursor()
             cur.execute("UPDATE orders SET customer_payment_ref=COALESCE(%s, customer_payment_ref), "
@@ -660,8 +796,9 @@ def _phonepe_reconcile(order, merchant_order_id=None):
             conn.commit()
             cur.close()
             conn.close()
-            order_service.mark_paid(order["order_id"], "phonepe", st["txn"] or mid,
-                                    Decimal(st["amount"]) / 100, "INR")
+            paid = (order["order_id"], "phonepe", st["txn"] or mid, Decimal(st["amount"]) / 100, "INR")
+            if not order_service.mark_paid(*paid):
+                order_service.record_late_payment(*paid)       # only if it was cancelled meanwhile
     return st["state"]
 
 
@@ -692,7 +829,7 @@ def pay_phonepe(token):
 @app.get("/pay/<token>/phonepe/return")
 def phonepe_return(token):
     order = _order_or_404(token)
-    if order["order_status"] != "pending_payment":
+    if not _payment_open(order):
         return redirect(url_for("pay_page", token=token, status="success"))
     state = _phonepe_reconcile(order)
     if state == "COMPLETED":
@@ -752,12 +889,12 @@ def track(token):
 # Accounts
 # =====================================================================
 def _safe_next(target):
-    return target if target and target.startswith("/") and not target.startswith("//") else url_for("dashboard")
+    return _local_path(target) or url_for("dashboard")
 
 
 @app.route("/signup", methods=["GET", "POST"])
 def signup():
-    if session.get("user"):
+    if current_customer():
         return redirect(url_for("dashboard"))
     error = None
     form = request.form
@@ -767,8 +904,14 @@ def signup():
         first_name = (form.get("first_name") or "").strip()
         last_name = (form.get("last_name") or "").strip()
         email = (form.get("email") or "").strip().lower()
-        if not (username and password and first_name and email):
+        if rate_limited(f"signup:{request.remote_addr}", 20, 3600):
+            error = "Too many new accounts from your network. Please try again later."
+        elif not (username and password and first_name and email):
             error = "Please fill in all the fields."
+        elif len(username) > 50 or "@" in username or re.search(r"\s", username):
+            error = "Choose a username of up to 50 letters or numbers, without spaces or @."
+        elif len(first_name) > 100 or len(last_name) > 100 or len(email) > 255 or len(password) > 200:
+            error = "That is too long. Please shorten it."
         elif not order_service.EMAIL_RE.match(email):
             error = "Please enter a valid email address."
         elif len(password) < 8:
@@ -784,18 +927,22 @@ def signup():
                 if existing and existing[1]:
                     error = "That username or email is already registered. Try signing in."
                 elif existing:
-                    # A guest who ordered before: attach the account to their customer record.
-                    cursor.execute("UPDATE customers SET name=%s, email=%s, username=%s, password=%s WHERE customer_id=%s",
-                                   (full_name, email, username, generate_password_hash(password), existing[0]))
+                    # Used for a guest order or Google sign-in. A password here would open those orders and
+                    # addresses to anyone who knows the email, so its owner has to prove it is theirs.
+                    error = "This email was used before, for an order or with Google. "
+                    error += ("Choose Continue with Google to open it" if os.environ.get("GOOGLE_CLIENT_ID")
+                              else "Please use another email")
+                    error += ". Your order page link keeps working."
                 else:
                     cursor.execute(
                         "INSERT INTO customers (name, email, username, password) VALUES (%s, %s, %s, %s)",
                         (full_name, email, username, generate_password_hash(password)))
                 if not error:
                     conn.commit()
-                    session["user"] = email
-                    session["user_fullname"] = full_name
+                    _sign_in_customer(email)
                     return redirect(_safe_next(request.args.get("next")))
+            except mysql.connector.IntegrityError:         # someone took it a moment ago
+                error = "That username or email is already registered. Try signing in."
             finally:
                 cursor.close()
                 conn.close()
@@ -804,17 +951,18 @@ def signup():
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
-    if session.get("user"):
+    if current_customer():
         return redirect(url_for("dashboard"))
     error = None
     if request.method == "POST":
         credential = (request.form.get("username") or "").strip()
         password = request.form.get("password") or ""
-        if rate_limited(f"login:{request.remote_addr}", 10, 300):
+        if rate_limited(f"login:{request.remote_addr}", 10, 300) or \
+                rate_limited(f"login-name:{credential.lower()[:100]}", 30, 900):
             error = "Too many attempts. Please wait a few minutes."
         elif admin_credentials_ok(credential, password):
             # The shop owner signed in on the customer page: take them to the admin.
-            session["admin"] = True
+            _sign_in_admin()
             return redirect(url_for("admin_dashboard"))
         else:
             conn = get_db()
@@ -824,8 +972,7 @@ def login():
             cursor.close()
             conn.close()
             if user and user.get("password") and check_password_hash(user["password"], password):
-                session["user"] = user["email"]
-                session["user_fullname"] = user["name"]
+                _sign_in_customer(user["email"])
                 return redirect(_safe_next(request.args.get("next")))
             error = "That email/username and password don't match."
     return render_template("auth/login.html", error=error)
@@ -833,41 +980,43 @@ def login():
 
 @app.route("/logout")
 def logout():
-    session.pop("user", None)
-    session.pop("user_fullname", None)
+    _sign_out_customer()
     return redirect(url_for("home"))
 
 
 @app.route('/login/google')
 def login_google():
+    if not os.environ.get("GOOGLE_CLIENT_ID"):
+        abort(404)
     redirect_uri = url_for('authorize_google', _external=True)
     return oauth.google.authorize_redirect(redirect_uri)
 
 
 @app.route('/authorize/google')
 def authorize_google():
-    token = oauth.google.authorize_access_token()
     try:
-        user_info = oauth.google.parse_id_token(token)
-    except Exception:
-        try:
-            user_info = oauth.google.get('userinfo').json()
-        except Exception:
-            user_info = {}
-    email = user_info.get('email')
-    if not email:
-        abort(400)
-    full_name = ((user_info.get('given_name') or '') + " " + (user_info.get('family_name') or '')).strip()
+        info = oauth.google.authorize_access_token().get("userinfo") or {}
+    except OAuthError:
+        flash("Google sign-in did not finish. Please try again.", "error")
+        return redirect(url_for("login"))
+    email = (info.get("email") or "").strip().lower()
+    if not email or info.get("email_verified") not in (True, "true"):
+        flash("Google has not confirmed that email address. Please use another account.", "error")
+        return redirect(url_for("login"))
+    full_name = (info.get("name") or f"{info.get('given_name') or ''} {info.get('family_name') or ''}").strip()[:255]
     conn = get_db()
     cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT * FROM customers WHERE email=%s", (email,))
-    if not cursor.fetchone():
-        cursor.execute("INSERT INTO customers(name, email) VALUES(%s, %s)", (full_name, email))
-        conn.commit()
-    session['user'] = email
-    session['user_fullname'] = full_name
+    cursor.execute("SELECT customer_id, email_verified FROM customers WHERE email=%s", (email,))
+    row = cursor.fetchone()
+    if not row:
+        cursor.execute("INSERT INTO customers (name, email, email_verified) VALUES (%s, %s, 1)", (full_name, email))
+    elif not row["email_verified"]:
+        # First proof of who owns this email. A password set earlier may be a stranger's, so it stops working.
+        cursor.execute("UPDATE customers SET email_verified=1, password=NULL WHERE customer_id=%s", (row["customer_id"],))
+    conn.commit()
     cursor.close()
     conn.close()
+    _sign_in_customer(email)
     return redirect(url_for('dashboard'))
 
 
@@ -1003,7 +1152,7 @@ def wishlist_toggle(product_id):
     cust = current_customer()
     if not cust:
         flash("Sign in to save products to your wishlist.", "info")
-        return redirect(url_for("login", next=request.referrer and request.referrer.replace(request.host_url, "/")))
+        return redirect(url_for("login", next=_back()))
     conn = get_db()
     cur = conn.cursor()
     if product_id in wishlist_ids():
@@ -1016,7 +1165,7 @@ def wishlist_toggle(product_id):
     conn.commit()
     cur.close()
     conn.close()
-    return redirect(request.referrer or url_for("account_wishlist"))
+    return redirect(_back(url_for("account_wishlist")))
 
 
 @app.route("/account/profile", methods=["GET", "POST"])
@@ -1045,7 +1194,7 @@ def account_profile():
                 cur.execute("UPDATE customers SET password=%s WHERE customer_id=%s",
                             (generate_password_hash(new_pw), cust["customer_id"]))
             conn.commit()
-            session["user_fullname"] = name
+            _sign_in_customer(cust["email"])               # stay signed in here after a new password
             flash("Profile updated.", "success")
             return redirect(url_for("account_profile"))
         except order_service.OrderError as e:
@@ -1061,22 +1210,28 @@ def account_profile():
 def add_review():
     cust = current_customer()
     if not cust:
-        return redirect(url_for("login", next=request.referrer and request.referrer.replace(request.host_url, "/")))
+        return redirect(url_for("login", next=_back()))
     product_id = _int(request.form.get("product_id"))
     rating = _int(request.form.get("rating"))
     comment = (request.form.get("comment") or "").strip()[:2000]
     if not product_id or rating not in range(1, 6):
         flash("Please choose a star rating.", "error")
-        return redirect(request.referrer or url_for("products_page"))
+        return redirect(_back(url_for("products_page")))
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("INSERT INTO reviews (customer_id, product_id, rating, comment) VALUES (%s, %s, %s, %s)",
-                   (cust["customer_id"], product_id, rating, comment))
+    cursor.execute("""INSERT INTO reviews (customer_id, product_id, rating, comment)
+                      SELECT %s, p.product_id, %s, %s FROM products p WHERE p.product_id=%s AND NOT EXISTS
+                      (SELECT 1 FROM reviews r WHERE r.customer_id=%s AND r.product_id=%s)""",
+                   (cust["customer_id"], rating, comment, product_id, cust["customer_id"], product_id))
+    added = cursor.rowcount == 1
     conn.commit()
     cursor.close()
     conn.close()
-    flash("Thank you for your review.", "success")
-    return redirect((request.referrer or url_for("products_page")) + "#reviews")
+    if added:
+        flash("Thank you for your review.", "success")
+    else:
+        flash("You have already reviewed this product. Thank you!", "info")
+    return redirect(_back(url_for("products_page")) + "#reviews")
 
 
 # =====================================================================
@@ -1086,8 +1241,8 @@ def admin_credentials_ok(username, password):
     """Admin check: ignores spaces around what was typed and the case of the username."""
     if not config.ADMIN_PASSWORD:
         return False
-    user_ok = hmac.compare_digest((username or "").strip().lower(), config.ADMIN_USERNAME.strip().lower())
-    pass_ok = hmac.compare_digest((password or "").strip(), config.ADMIN_PASSWORD.strip())
+    user_ok = _same((username or "").strip().lower(), config.ADMIN_USERNAME.strip().lower())
+    pass_ok = _same((password or "").strip(), config.ADMIN_PASSWORD.strip())
     return user_ok and pass_ok
 
 
@@ -1102,7 +1257,7 @@ def admin_login():
         elif rate_limited(f"admin:{request.remote_addr}", 10, 300):
             error = "Too many attempts. Please wait a few minutes."
         elif admin_credentials_ok(request.form.get("username"), request.form.get("password")):
-            session["admin"] = True
+            _sign_in_admin()
             return redirect(url_for("admin_dashboard"))
         else:
             error = "Invalid username or password"
@@ -1286,9 +1441,9 @@ def _update_product(pid, data):
         price = Decimal(str(price)) if price not in (None, "") else None
     except InvalidOperation:
         return "Price must be a number."
-    if price is not None and (price < 0 or price > 1000000):
+    if price is not None and (not price.is_finite() or price < 0 or price > 1000000):
         return "Price looks wrong."
-    color = (data.get("flavour_color") or "").strip()
+    color = str(data.get("flavour_color") or "").strip()
     color = color if re.fullmatch(r"#[0-9A-Fa-f]{6}", color) else None
     active = data.get("is_active")
     active = 1 if active in (True, 1, "1", "on", "true") else 0
@@ -1384,12 +1539,17 @@ def _cart_json():
     }
 
 
+def _json_dict():
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
 def _api_post():
     """Every API write needs JSON plus the session's CSRF token."""
     if not request.is_json:
         abort(415)
     check_csrf()
-    return request.get_json(silent=True) or {}
+    return _json_dict()
 
 
 @app.get("/api/cart")
@@ -1558,7 +1718,7 @@ def api_track_messages(token):
         abort(404)
     if request.method == "POST":
         data = _api_post()
-        body = (data.get("body") or "").strip()
+        body = str(data.get("body") or "").strip()
         if not body:
             return jsonify(ok=False, message="Please type a message."), 400
         if rate_limited(f"msg:{token}:{request.remote_addr}", 12, 600):
@@ -1629,11 +1789,12 @@ def api_admin_thread(order_id):
     _api_admin()
     if request.method == "POST":
         data = _api_post()
-        if not (data.get("body") or "").strip():
+        body = str(data.get("body") or "").strip()
+        if not body:
             return jsonify(ok=False, message="Please type a message."), 400
         if not order_service.load_order(order_id):
             abort(404)
-        chat.post(order_id, "store", data.get("body"))
+        chat.post(order_id, "store", body)
     thread = _admin_thread_json(order_id)
     if not thread:
         abort(404)
@@ -1864,6 +2025,7 @@ def admin_remove_demo():
 @app.route("/admin/logout")
 def admin_logout():
     session.pop("admin", None)
+    session.pop("admin_key", None)
     return redirect(url_for("admin_login"))
 
 
@@ -1895,6 +2057,8 @@ def server_error(e):
     elif errno in (1045, 2003, 2005, 1049):  # bad password / can't connect / unknown database
         hint = "The store cannot reach MySQL. Check that MySQL is running and that DB_HOST, DB_USER, DB_PASSWORD and DB_NAME in .env are right."
     log.error("500 on %s: %r", request.path, original)
+    if config.HTTPS and not session.get("admin"):
+        hint = None                                    # online, only the owner sees technical help
     try:
         return render_template("500.html", hint=hint), 500
     except Exception:  # the page itself needs the database for the header (cart, categories)

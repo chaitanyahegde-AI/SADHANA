@@ -94,14 +94,13 @@ def fake_api():
 
 @pytest.fixture(scope="session")
 def database():
-    conn = mysql.connector.connect(host=config.DB_HOST, user=config.DB_USER, password=config.DB_PASSWORD)
+    conn = mysql.connector.connect(**config.db_connect_args(with_database=False))
     cur = conn.cursor()
     cur.execute(f"DROP DATABASE IF EXISTS `{config.DB_NAME}`")
     cur.close()
     conn.close()
     migrate.main()  # fresh install path: schema.sql + seeds
-    conn = mysql.connector.connect(host=config.DB_HOST, user=config.DB_USER, password=config.DB_PASSWORD,
-                                   database=config.DB_NAME)
+    conn = mysql.connector.connect(**config.db_connect_args())
     cur = conn.cursor()
     cur.execute("INSERT INTO products (product_id, product_name, price, weight_grams) VALUES "
                 "(1, 'Wild Forest Honey 500g', 499.00, 650), (2, 'Ondu Hejje Honey 250g', 299.00, 350)")
@@ -125,8 +124,7 @@ def app_client(fake_api, database, monkeypatch):
 
 
 def db_exec(sql, params=()):
-    conn = mysql.connector.connect(host=config.DB_HOST, user=config.DB_USER, password=config.DB_PASSWORD,
-                                   database=config.DB_NAME)
+    conn = mysql.connector.connect(**config.db_connect_args())
     cur = conn.cursor()
     cur.execute(sql, params)
     conn.commit()
@@ -135,8 +133,7 @@ def db_exec(sql, params=()):
 
 
 def db_one(sql, params=()):
-    conn = mysql.connector.connect(host=config.DB_HOST, user=config.DB_USER, password=config.DB_PASSWORD,
-                                   database=config.DB_NAME)
+    conn = mysql.connector.connect(**config.db_connect_args())
     cur = conn.cursor(dictionary=True)
     cur.execute(sql, params)
     row = cur.fetchone()
@@ -163,8 +160,7 @@ H = {"X-CSRF-Token": "csrf-ok"}
 
 def msgs(order_id):
     """The order's message thread, oldest first."""
-    conn = mysql.connector.connect(host=config.DB_HOST, user=config.DB_USER, password=config.DB_PASSWORD,
-                                   database=config.DB_NAME)
+    conn = mysql.connector.connect(**config.db_connect_args())
     cur = conn.cursor(dictionary=True)
     cur.execute("SELECT * FROM messages WHERE order_id=%s ORDER BY id", (order_id,))
     rows = cur.fetchall()
@@ -219,7 +215,9 @@ def test_phase1_validation(app_client, override, message):
 
 
 def test_phase1_rejects_non_json_and_rate_limits(app_client, monkeypatch):
-    assert app_client.post("/checkout", data={"a": "b"}).status_code == 415
+    with app_client.session_transaction() as s:
+        s["csrf"] = "csrf-ok"
+    assert app_client.post("/checkout", data={"a": "b", "csrf": "csrf-ok"}).status_code == 415
     import app as app_module
     app_module._rate_hits.clear()
     monkeypatch.setattr(config, "CHECKOUT_RATE_LIMIT", 2)
@@ -302,7 +300,10 @@ def test_phase2_admin_mark_paid_is_idempotent(app_client):
     order = db_one("SELECT * FROM orders WHERE order_code=%s", (data["order_id"],))
     url = f"/admin/orders/{order['order_id']}/mark_paid"
 
-    assert app_client.post(url, data={"method": "upi"}).status_code == 302  # not logged in -> login
+    assert app_client.post(url, data={"method": "upi"}).status_code == 400  # no token at all
+    with app_client.session_transaction() as s:
+        s["csrf"] = "csrf-ok"
+    assert app_client.post(url, data={"method": "upi", "csrf": "csrf-ok"}).status_code == 302  # not logged in -> login
     assert db_one("SELECT order_status s FROM orders WHERE order_id=%s", (order["order_id"],))["s"] == "pending_payment"
 
     admin_login(app_client)
@@ -564,8 +565,7 @@ def test_reviews_from_order_page_and_admin_moderation(app_client):
 
 
 def test_sample_data_notice_and_removal(app_client):
-    conn = mysql.connector.connect(host=config.DB_HOST, user=config.DB_USER, password=config.DB_PASSWORD,
-                                   database=config.DB_NAME)
+    conn = mysql.connector.connect(**config.db_connect_args())
     cur = conn.cursor()
     cur.execute("INSERT INTO customers (name, email, phone_e164) VALUES ('Demo Person', 'demo.person@example.com', '+919800000009')")
     cid = cur.lastrowid
@@ -872,3 +872,36 @@ def test_our_story_page(app_client, monkeypatch, tmp_path):
     monkeypatch.setattr(app_module.app, "static_folder", str(tmp_path))
     monkeypatch.undo()
     assert isinstance(app_module.story_frames(), dict)
+
+
+def test_hejjenu_landing_page(app_client):
+    """The Hejjenu page: price from the database, the shop's own cart, sold out and hidden handled."""
+    import app as app_module
+    slug = app_module.HEJJENU_SLUG
+    db_exec("INSERT INTO products (product_name, slug, price, stock, details) VALUES "
+            "('Hejjenu Wild Rock-Bee Honey, 500 ml', %s, 479, 80, 'Taste: Bold, smoky')", (slug,))
+    row = db_one("SELECT product_id, price, stock FROM products WHERE slug=%s", (slug,))
+    pid = row["product_id"]
+    html = app_client.get("/hejjenu").get_data(as_text=True)
+    assert app_module.inr_filter(row["price"]) in html and html.count('action="/cart/add"') == 3
+    for claim in ("lab tested", "certified", "100%", "fssai", "whatsapp"):    # nothing we cannot back up
+        assert claim not in html.lower(), claim
+    csrf = html.split('name="csrf" value="')[1].split('"')[0]
+    with app_client.session_transaction() as s:
+        s["cart"] = []
+    form = {"csrf": csrf, "product_id": pid, "qty": 2, "next": "/hejjenu#buy"}
+    r = app_client.post("/cart/add", data=form, headers={"X-Requested-With": "fetch"})
+    assert r.get_json() == {"ok": True, "count": 2}
+    r = app_client.post("/cart/add", data=form)                              # without JavaScript
+    assert r.status_code == 302 and r.headers["Location"].endswith("/hejjenu#buy")
+    assert app_client.get("/api/cart").status_code == 200
+    with app_client.session_transaction() as s:
+        assert s["cart"] == [{"product_id": pid, "qty": 4}]
+    try:
+        db_exec("UPDATE products SET stock=0 WHERE product_id=%s", (pid,))
+        html = app_client.get("/hejjenu").get_data(as_text=True)
+        assert "Sold out for now" in html and "data-hj-bar" not in html
+        db_exec("UPDATE products SET is_active=0 WHERE product_id=%s", (pid,))
+        assert app_client.get("/hejjenu").status_code == 404
+    finally:
+        db_exec("DELETE FROM products WHERE product_id=%s", (pid,))

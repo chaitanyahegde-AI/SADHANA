@@ -30,7 +30,7 @@
     <div class="sum-row small muted"><span>GST (5%)</span><span>Added at checkout</span></div>
     {% if to_free > 0 %}<p class="small" style="margin:12px 0 0">Add <b>{{ to_free|inr }}</b> more for free delivery.</p><div class="progress"><i style="width:{{ (total / free_shipping_above * 100)|round }}%"></i></div>
     {% else %}<p class="small b-green badge" style="margin-top:12px"><i class="bi bi-check2" aria-hidden="true"></i>You get free delivery</p>{% endif %}
-    <div class="sum-row sum-total"><span>Estimated total</span><span class="num">{{ (total + shipping)|inr }}</span></div>
+    <div class="sum-row sum-total"><span>Total before GST</span><span class="num">{{ (total + shipping)|inr }}</span></div>
     <a class="btn btn-primary btn-lg btn-block" href="{{ url_for('checkout_page') }}" style="margin-top:16px">Checkout <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
     <a class="btn btn-ghost btn-block" href="{{ url_for('products_page') }}" style="margin-top:8px">Continue shopping</a>
   </aside>

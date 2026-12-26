@@ -1,7 +1,7 @@
 {% extends "admin/_layout.html" %}
 {% block admin %}
 <div class="section-head" style="margin-bottom:12px"><h1 style="font-size:1.9rem;margin:0">Payments</h1>
-  <form method="post" action="{{ url_for('admin_remind_all') }}" onsubmit="return confirm('Post a payment reminder on every unpaid order older than a day?')">{{ ui.csrf() }}
+  <form method="post" action="{{ url_for('admin_remind_all') }}" data-confirm="Post a payment reminder on every unpaid order older than a day?">{{ ui.csrf() }}
     <button class="btn btn-sm btn-outline"><i class="bi bi-bell" aria-hidden="true"></i> Remind all unpaid</button></form></div>
 
 <div class="pay-stats">

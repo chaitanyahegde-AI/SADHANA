@@ -11,7 +11,7 @@ export default defineConfig({
     target: "es2019",
     rollupOptions: {
       input: "src/main.jsx",
-      output: { entryFileNames: "sadhana-react.js", inlineDynamicImports: true, format: "iife" },
+      output: { entryFileNames: "sadhana-react.js", format: "iife" },
     },
   },
 });

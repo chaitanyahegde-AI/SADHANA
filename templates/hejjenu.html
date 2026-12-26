@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{# Landing page for one product: Hejjenu wild rock-bee honey, 500 ml (/hejjenu).
+   Price, stock, source, taste and shelf life come from the shop's product record, so edit them in Admin > Products. #}
+{% block title %}Hejjenu wild rock-bee honey, 500 ml | {{ store_name }}{% endblock %}
+{% block description %}Honey from wild rock bees, collected by hand in the Malnad forests of Karnataka, strained through cloth and never heated.{% endblock %}
+{% macro img(name) -%}{{ url_for('static', filename='images/' ~ name) }}{%- endmacro %}
+
+{# Every buy button on this page is a plain form to the shop's own /cart/add, so it works without JavaScript too. #}
+{% macro cart_fields(qty=True) -%}
+  {{ ui.csrf() }}
+  <input type="hidden" name="product_id" value="{{ p.product_id }}">
+  <input type="hidden" name="next" value="{{ url_for('hejjenu') }}#buy">
+  {% if qty %}<input type="hidden" name="qty" value="1">{% endif %}
+{%- endmacro %}
+
+{% block head %}
+<link rel="preload" as="image" href="{{ img('hero.jpg') }}" fetchpriority="high">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/hejjenu.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="hj">
+
+<section class="hj-hero">
+  <div class="hj-hero-text">
+    <h1>Honey from bees that live wild.</h1>
+    <p class="hj-lead">Hejjenu is rock-bee honey, collected by hand in the Malnad forests of Karnataka.</p>
+    <form class="hj-buy" method="post" action="{{ url_for('cart_add') }}" data-hj-cart data-hj-watch>
+      {{ cart_fields() }}
+      <p class="hj-price"><b>{{ p.price|inr }}</b> <span>for 500&nbsp;ml, plus GST and delivery</span></p>
+      {% if p.in_stock %}
+      <button class="btn btn-primary btn-lg" type="submit">Add to cart</button>
+      {% else %}
+      <button class="btn btn-primary btn-lg" type="submit" disabled>Sold out for now</button>
+      {% endif %}
+      <p class="hj-note" role="status" aria-live="polite"></p>
+    </form>
+  </div>
+  <figure class="hj-hero-photo">
+    <img src="{{ img('hero.jpg') }}" width="1024" height="1536" fetchpriority="high" alt="Five Sadhana bottles on a mossy rock beside a forest stream">
+    <figcaption>Hejjenu wears the orange label.</figcaption>
+  </figure>
+</section>
+
+<section class="hj-section">
+  <div class="hj-wrap hj-bees">
+    <figure class="hj-hive">
+      <img src="{{ img('story/scene4.jpg') }}" width="720" height="1280" loading="lazy" decoding="async" alt="A pale blue wooden beehive box standing among green plants">
+      <figcaption>One of our own box hives. Hejjenu does not come from here.</figcaption>
+    </figure>
+    <div class="hj-bees-text">
+      <h2>Rock bees won’t live in a box.</h2>
+      <p>We keep hives like this one, and we are fond of them. But rock bees build their combs high on cliffs and forest trees.</p>
+      <p>So nobody farms this honey for us. Harvesters go out to the forest and collect it by hand.</p>
+    </div>
+  </div>
+</section>
+
+<section class="hj-section hj-section-rule">
+  <div class="hj-wrap">
+    <h2>From the comb to your bottle</h2>
+    <ol class="hj-steps">
+      <li><h3>Collected by hand</h3><p>From wild rock-bee colonies in the Malnad forests.</p></li>
+      <li><h3>Strained through cloth</h3><p>Cloth lets the natural pollen stay in the honey.</p></li>
+      <li><h3>Bottled without heat</h3><p>Packed raw in Honnekoppa, Siddapur.</p></li>
+    </ol>
+  </div>
+</section>
+
+{% if facts.get('Taste') %}
+<section class="hj-taste">
+  <div class="hj-wrap">
+    <h2>{{ facts['Taste'] }}.</h2>
+    <p class="hj-lead">It is the darker of our two honeys. If your family likes a light, floral honey, <a href="{{ url_for('products_page', category='hill-honey') }}">our hill honey</a> will suit you better.</p>
+  </div>
+</section>
+{% endif %}
+
+<section class="hj-section">
+  <div class="hj-wrap hj-know">
+    <h2>Good to know at home</h2>
+    <dl>
+      <div><dt>It may turn solid</dt><dd>Raw honey crystallises in cool weather. That is natural. Stand the bottle in warm water and it will run again.</dd></div>
+      <div><dt>Not for babies</dt><dd>Do not give honey to a child under one year old.</dd></div>
+      <div><dt>Where to keep it</dt><dd>At room temperature, away from sunlight.</dd></div>
+      {% if facts.get('Shelf life') %}<div><dt>How long it keeps</dt><dd>{{ facts['Shelf life'] }}.</dd></div>{% endif %}
+    </dl>
+  </div>
+</section>
+
+<section class="hj-offer" id="buy">
+  <div class="hj-wrap hj-offer-grid">
+    <div class="hj-bottle">{{ ui.photo(p.image, 'A bottle of Sadhana Hejjenu honey with an orange label, on a rock by a stream') }}</div>
+    <div class="hj-offer-text">
+      <h2>Bring the forest home.</h2>
+      <p class="hj-lead">{{ p.name }}</p>
+      <form class="hj-buy" method="post" action="{{ url_for('cart_add') }}" data-hj-cart data-hj-watch>
+        {{ cart_fields(qty=False) }}
+        <p class="hj-price"><b>{{ p.price|inr }}</b>{% if p.mrp %} <s><span class="sr-only">MRP </span>{{ p.mrp|inr }}</s>{% endif %}</p>
+        {% if p.in_stock %}
+        <div class="hj-buy-row">
+          <div class="qty"><button type="button" data-step="-1" aria-label="Decrease quantity"><i class="bi bi-dash" aria-hidden="true"></i></button><label class="sr-only" for="hj-qty">Quantity</label><input id="hj-qty" name="qty" type="number" inputmode="numeric" value="1" min="1" max="{{ [p.stock, 50]|min }}"><button type="button" data-step="1" aria-label="Increase quantity"><i class="bi bi-plus" aria-hidden="true"></i></button></div>
+          <button class="btn btn-primary btn-lg" type="submit">Add to cart</button>
+        </div>
+        {% else %}
+        <input type="hidden" name="qty" value="1">
+        <button class="btn btn-primary btn-lg" type="submit" disabled>Sold out for now</button>
+        {% endif %}
+        <p class="hj-note" role="status" aria-live="polite"></p>
+      </form>
+      <dl class="hj-delivery">
+        <div><dt>Tax</dt><dd>5% GST is added at checkout.</dd></div>
+        <div><dt>Delivery</dt><dd>{{ shipping|inr }} across India, 3 to 6 working days. Free above {{ free_shipping_above|inr }}.</dd></div>
+        <div><dt>Payment</dt><dd>By UPI, after checkout.</dd></div>
+        <div><dt>If it breaks</dt><dd>Message us within 48 hours of delivery. We replace or refund it.</dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+{% if p.in_stock %}
+{# Phones only: appears once the first button has scrolled away, hides again when the last one is on screen. #}
+<form class="hj-bar" method="post" action="{{ url_for('cart_add') }}" data-hj-cart data-hj-bar hidden>
+  {{ cart_fields() }}
+  <p class="hj-bar-text"><b>{{ p.price|inr }}</b> <span class="hj-note" role="status" aria-live="polite">Hejjenu, 500&nbsp;ml</span></p>
+  <button class="btn btn-primary btn-lg" type="submit">Add to cart</button>
+</form>
+{% endif %}
+
+</div>
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='js/hejjenu.js') }}" defer></script>{% endblock %}

@@ -13,6 +13,6 @@
   <form method="post" action="{{ url_for('admin_mark_delivered', order_id=o.order_id) }}">{{ ui.csrf() }}<button class="btn btn-sm btn-primary">Mark delivered</button></form>
 {% endif %}
 {% if o.order_status in ('pending_payment', 'paid') %}
-  <form method="post" action="{{ url_for('admin_cancel', order_id=o.order_id) }}" onsubmit="return confirm('Cancel order {{ o.order_code }}? Stock will be restored.')">{{ ui.csrf() }}<button class="btn btn-sm btn-ghost">Cancel order</button></form>
+  <form method="post" action="{{ url_for('admin_cancel', order_id=o.order_id) }}" data-confirm="Cancel order {{ o.order_code }}? Stock will be restored.">{{ ui.csrf() }}<button class="btn btn-sm btn-ghost">Cancel order</button></form>
 {% endif %}
 </div>

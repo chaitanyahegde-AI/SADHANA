@@ -43,7 +43,7 @@
     {% if p.category_name %}<span class="p-cat">{{ p.category_name }}</span>{% endif %}
     <h3 class="p-name"><a href="{{ url_for('product_detail', slug=p.slug) }}">{{ p.name }}</a></h3>
     {% if p.short_desc %}<p class="p-line">{{ p.short_desc }}</p>{% endif %}
-    {{ stars(p.avg_rating, p.review_count) }}
+    {% if p.review_count %}{{ stars(p.avg_rating, p.review_count) }}{% endif %}
     {{ price(p) }}
     {% if p.in_stock %}
     <form class="p-actions" method="post" action="{{ url_for('cart_add') }}">

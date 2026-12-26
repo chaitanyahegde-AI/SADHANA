@@ -33,6 +33,7 @@ REQUIRED_COLUMNS = {
         "phone_e164": "VARCHAR(20) NULL",
         "country": "CHAR(2) NULL",
         "preferred_lang": "VARCHAR(10) NOT NULL DEFAULT 'en'",
+        "email_verified": "TINYINT(1) NOT NULL DEFAULT 0",
         "created_at": "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP",
     },
     "orders": {
@@ -40,6 +41,7 @@ REQUIRED_COLUMNS = {
         "pay_token": "VARCHAR(64) NULL",
         "customer_name": "VARCHAR(255) NULL",
         "phone_e164": "VARCHAR(20) NULL",
+        "contact_email": "VARCHAR(255) NULL",
         "shipping_address": "TEXT NULL",
         "country": "CHAR(2) NOT NULL DEFAULT 'IN'",
         "currency": "CHAR(3) NOT NULL DEFAULT 'INR'",

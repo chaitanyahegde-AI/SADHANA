@@ -43,6 +43,7 @@ No Razorpay anywhere.
 | `START_SADHANA.bat`, `setup_sadhana.py` | One-click setup + start |
 | `render.yaml`, `deploy_setup.py` | Free hosting on Render with a TiDB Cloud database (`docs/GO_LIVE.md` Step 5) |
 | `tests/test_e2e.py` | End-to-end tests against real MySQL + a fake PhonePe API |
+| `tests/test_security.py` | Security tests: accounts, forms, redirects, headers |
 
 ## Start it (Windows): one double-click
 

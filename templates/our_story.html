@@ -48,7 +48,7 @@
 {% if has_film %}
 {% if frames.get('mobile') %}<link rel="preload" as="image" href="{{ frame_url('mobile', 'f001.webp') }}" media="(orientation: portrait)" fetchpriority="high">{% endif %}
 {% if frames.get('desktop') %}<link rel="preload" as="image" href="{{ frame_url('desktop', 'f001.webp') }}" media="(orientation: landscape)" fetchpriority="high">{% endif %}
-<script>
+<script nonce="{{ csp_nonce() }}">
   /* Decide before first paint: the film for most people, plain stills when reduced motion is on. */
   if (!matchMedia("(prefers-reduced-motion: reduce)").matches) document.documentElement.classList.add("story-motion");
 </script>

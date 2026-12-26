@@ -4,6 +4,16 @@
   var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
 
+  /* ---- <form data-confirm="Sure?"> asks first; <select data-autosubmit> sends its form when changed.
+     Listeners sit on the page itself, so they also work for content added later. */
+  document.addEventListener("submit", function (e) {
+    var q = e.target.getAttribute("data-confirm");
+    if (q && !window.confirm(q)) e.preventDefault();
+  });
+  document.addEventListener("change", function (e) {
+    if (e.target.hasAttribute("data-autosubmit")) e.target.form.submit();
+  });
+
   /* ---- Reading progress bar */
   var bar = document.querySelector(".reading-bar");
   if (bar) {

@@ -233,7 +233,7 @@ def delivery_estimate(pincode, today=None):
         lo, hi, zone = 2, 3, "Karnataka"
     elif 50 <= prefix <= 69:
         lo, hi, zone = 3, 5, "South India"
-    elif 79 <= prefix <= 79:
+    elif 78 <= prefix <= 79:
         lo, hi, zone = 6, 9, "North-East"
     else:
         lo, hi, zone = 4, 7, "Rest of India"
