@@ -5,3 +5,7 @@ __pycache__/
 venv/
 .pytest_cache/
 frontend/node_modules/
+
+# Our Story working files (rebuilt by scripts/make_story_motion.py)
+story/clips/
+story/stills/**/*.png
