@@ -899,3 +899,30 @@ html.story-motion .story{margin-top:calc(-1 * var(--hdr,73px))}   /* film runs f
   .is-photos .story-still figcaption{grid-column:1;grid-row:1;margin:0;padding:0 0 4px;font-size:clamp(2.4rem,4vw,4rem);line-height:1.06;text-wrap:balance}
   .is-photos .story-still-buy figcaption{font-size:1rem}
 }
+/* film in light mode: bright sky frames, dark ink lines, product panel beside the bottle */
+.story-stage{background:#E3EEF6}
+.story-shade{background:radial-gradient(75% 60% at 0% 100%,rgba(255,255,255,.72),rgba(255,255,255,0) 70%)}
+.story-line{color:var(--ink);text-shadow:0 1px 22px rgba(255,255,255,.7);font-size:clamp(1.5rem,3.3vw,2.9rem);max-width:min(620px,calc(100vw - 2*var(--pad)))}
+.story-line-2{color:var(--primary)}
+.story-hint{color:var(--ink-2)}
+.story-progress{background:rgba(42,33,24,.1)}
+.story-buy{position:absolute;z-index:2;left:auto;right:max(var(--pad),calc((100vw - var(--max))/2 + var(--pad)));bottom:auto;top:50%;
+  transform:translate(28px,-50%)}
+.story-buy.is-on{transform:translate(0,-50%)}
+.story-cart.is-light{width:min(420px,40vw);background:rgba(255,255,255,.8);border-color:rgba(255,255,255,.95);color:var(--ink-2);
+  box-shadow:0 30px 60px -30px rgba(42,33,24,.35);padding:clamp(22px,2.4vw,32px)}
+.story-cart.is-light .story-name{color:var(--ink);font-size:clamp(1.6rem,2.6vw,2.3rem)}
+.story-cart.is-light .story-size{color:var(--muted)}
+.story-cart.is-light .story-price{color:var(--primary)}
+.story-cart.is-light .story-price s{color:var(--muted)}
+.story-cart.is-light .btn-white{background:var(--primary);color:#fff}
+.story-cart.is-light .btn-white:hover{background:var(--primary-hover)}
+.story-cart.is-light .story-sizes span{border-color:var(--line);color:var(--ink)}
+.story-cart.is-light .story-sizes input:checked+span{background:var(--ink);color:#fff;border-color:var(--ink)}
+.story-cart.is-light .story-added{color:var(--green)}
+.story-cart.is-light .story-added a{color:var(--primary)}
+@media (orientation:portrait),(max-width:700px){
+  .story-buy{left:var(--pad);right:var(--pad);top:auto;bottom:clamp(20px,5vh,48px);transform:translateY(24px)}
+  .story-buy.is-on{transform:none}
+  .story-cart.is-light{width:auto}
+}

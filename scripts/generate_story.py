@@ -53,8 +53,10 @@ VERSIONS = {
     "mobile": {"still_ratio": "1536:2752", "clip_ratio": "1080:1920", "clip_size": (1080, 1920)},
 }
 
-LOOK = ("Photorealistic macro photograph. Soft clear blue sky in the background, warm golden "
-        "sunlight, shallow depth of field with soft bokeh, natural colours, fine crisp detail.")
+LOOK = ("Photorealistic macro photograph, bright and airy. A clean, soft pale-blue sky fills the "
+        "background, warm golden sunlight from the side, high-key light, shallow depth of field "
+        "with soft bokeh, natural colours, fine crisp detail. The subject is crisp and isolated "
+        "with plenty of calm, empty sky around it.")
 NO_TEXT = "No text, no letters, no logos, no watermark, no people, no hands."
 MATCH = "Match the light, colour, lens and overall look of @style exactly."
 
@@ -72,7 +74,8 @@ STILLS = {
        f"exactly the real bottle in @bottle and @empty: the same clear plastic bottle, the same "
        f"shape, shoulders, neck and proportions. Its label is exactly @label: the same peach "
        f"colour, the same Kannada and English 'SADHANA HONEY' lettering, the same layout and "
-       f"bee artwork, wrapped around the bottle as in @bottle. Do not redraw, change or invent "
+       f"bee artwork, wrapped around the bottle as in @bottle. The bottle stands in the left third "
+       f"of the frame with calm, empty sky on the right. Do not redraw, change or invent "
        f"any label text. {MATCH} Apart from the bottle's own label: no other text, no "
        f"watermark, no people, no hands.",
 }
@@ -86,8 +89,8 @@ CLIPS = {  # clip n goes from still n to still n + 1
     3: f"The honey drop swells at the tip of the comb and breaks free; the camera slowly tilts "
        f"down with it in slow motion. {ONE_SHOT}",
     4: f"The camera follows the falling amber drop down in slow motion as it becomes a glowing "
-       f"stream filling the open Sadhana bottle. The bottle and its label stay exactly the "
-       f"same. {ONE_SHOT}",
+       f"stream filling the open Sadhana bottle, which settles in the left third of the frame. "
+       f"The bottle and its label stay exactly the same. {ONE_SHOT}",
 }
 
 BOTTLE_REFS = [("bottle", "bottle_filled.jpg"), ("label", "label_flat.jpg"), ("empty", "bottle_empty.jpg")]
@@ -217,6 +220,9 @@ def still_job(version, n):
     if version == "mobile":
         prompt = ("Recompose @scene as a tall vertical frame. Keep the same subject, setting, "
                   "light and look; only the framing changes. " + prompt)
+    if n == 5 and version == "mobile":   # phones: bottle up top, the product panel comes in below
+        prompt = prompt.replace("stands in the left third of the frame with calm, empty sky on the right",
+                                "stands in the upper half of the frame with calm, empty sky below it")
     if n == 1 and version == "desktop":
         prompt = prompt.replace(" " + MATCH, "")
     args = {"model": IMAGE_MODEL, "prompt_text": prompt, "ratio": VERSIONS[version]["still_ratio"]}

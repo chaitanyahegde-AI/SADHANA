@@ -10,9 +10,13 @@
     <img src="{{ frame_url('desktop' if frames.get('desktop', {}).get('stills', 0) >= n else 'mobile', 'still' ~ n ~ '.webp') }}" alt="{{ alt }}" loading="{{ 'eager' if n == 1 else 'lazy' }}" decoding="async">
   </picture>
 {%- endmacro %}
+{% macro two_tone(line) -%}
+  {%- set parts = line.split('. ', 1) -%}
+  {%- if parts|length == 2 -%}{{ parts[0] }}. <span class="story-line-2">{{ parts[1] }}</span>{%- else -%}{{ line }}{%- endif -%}
+{%- endmacro %}
 {% macro buy_card(id_prefix) -%}
   {% if sizes %}{% set p = sizes[0] %}
-  <form class="story-cart" method="post" action="{{ url_for('cart_add') }}" data-story-cart>
+  <form class="story-cart{% if id_prefix == 'film' %} is-light{% endif %}" method="post" action="{{ url_for('cart_add') }}" data-story-cart>
     {{ ui.csrf() }}
     <input type="hidden" name="qty" value="1">
     <input type="hidden" name="next" value="{{ url_for('our_story') }}#shop">
@@ -36,7 +40,7 @@
     <p class="story-added" role="status" aria-live="polite"></p>
   </form>
   {% else %}
-  <div class="story-cart"><h2 class="story-name">{{ store_name }}</h2><a class="btn btn-white btn-lg" href="{{ url_for('products_page') }}">Shop honey</a></div>
+  <div class="story-cart{% if id_prefix == 'film' %} is-light{% endif %}"><h2 class="story-name">{{ store_name }}</h2><a class="btn btn-white btn-lg" href="{{ url_for('products_page') }}">Shop honey</a></div>
   {% endif %}
 {%- endmacro %}
 
@@ -65,10 +69,10 @@
     <div class="story-progress" aria-hidden="true"><span></span></div>
     <div class="story-copy">
       <div class="story-copy-in">
-        {% for line in S.lines %}<p class="story-line{% if loop.first %} is-on{% endif %}" data-scene="{{ loop.index0 }}">{{ line }}</p>{% endfor %}
-        <div class="story-buy" data-scene="{{ S.lines|length }}">{{ buy_card('film') }}</div>
+        {% for line in S.lines %}<p class="story-line{% if loop.first %} is-on{% endif %}" data-scene="{{ loop.index0 }}">{{ two_tone(line) }}</p>{% endfor %}
       </div>
     </div>
+    <div class="story-buy" data-scene="{{ S.lines|length }}">{{ buy_card('film') }}</div>
     <div class="story-hint" aria-hidden="true">Scroll <i class="bi bi-arrow-down"></i></div>
   </div>
   {% endif %}
